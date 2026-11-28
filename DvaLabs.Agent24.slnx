@@ -1,0 +1,17 @@
+<Solution>
+  <Folder Name="/docs/">
+    <File Path="docs/01-architecture.md" />
+    <File Path="docs/02-domain-model.md" />
+    <File Path="docs/03-implementation-plan.md" />
+    <File Path="docs/04-decisions.md" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/DvaLabs.Agent24.Domain/DvaLabs.Agent24.Domain.csproj" />
+    <Project Path="src/DvaLabs.Agent24.Application/DvaLabs.Agent24.Application.csproj" />
+    <Project Path="src/DvaLabs.Agent24.Infrastructure/DvaLabs.Agent24.Infrastructure.csproj" />
+    <Project Path="src/DvaLabs.Agent24.Web/DvaLabs.Agent24.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/DvaLabs.Agent24.Domain.Tests/DvaLabs.Agent24.Domain.Tests.csproj" />
+  </Folder>
+</Solution>

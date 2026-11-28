@@ -1,0 +1,19 @@
+{
+  "name": "24Agent by DVA Labs",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu",
+  "features": {
+    "ghcr.io/devcontainers/features/dotnet:2": { "version": "10.0" },
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {}
+  },
+  "forwardPorts": [5080, 8081, 5432],
+  "portsAttributes": {
+    "5080": { "label": "24Agent Web" },
+    "8081": { "label": "Wuzapi" },
+    "5432": { "label": "PostgreSQL" }
+  },
+  "postCreateCommand": "dotnet --info",
+  "postStartCommand": "docker compose -f docker-compose.dev.yml up -d",
+  "customizations": {
+    "vscode": { "extensions": ["ms-dotnettools.csdevkit"] }
+  }
+}

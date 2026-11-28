@@ -1,0 +1,28 @@
+# Services de développement (lancés dans le Codespace, pas sur votre PC).
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: agent24
+      POSTGRES_PASSWORD: agent24_dev
+      POSTGRES_DB: agent24
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  wuzapi:
+    # À vérifier : nom de l'image, tag et variables (voir le README du projet Wuzapi).
+    image: asternic/wuzapi:latest
+    restart: unless-stopped
+    environment:
+      WUZAPI_ADMIN_TOKEN: dev_admin_token_change_me
+    ports:
+      - "8081:8080"
+    volumes:
+      - wuzapidata:/app/dbdata
+
+volumes:
+  pgdata:
+  wuzapidata:

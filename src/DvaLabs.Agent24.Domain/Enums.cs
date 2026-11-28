@@ -1,0 +1,13 @@
+namespace DvaLabs.Agent24.Domain;
+
+public enum ChannelType { WhatsAppUnofficial = 1, WhatsAppCloud = 2 }
+
+public enum ChannelStatus { Disconnected = 0, Pairing = 1, Connected = 2 }
+
+public enum ConversationMode { Agent = 0, Human = 1, Paused = 2 }
+
+public enum MessageDirection { Inbound = 0, Outbound = 1 }
+
+public enum MessageSender { Customer = 0, Agent = 1, Human = 2, System = 3 }
+
+public enum MessageStatus { Pending = 0, Sent = 1, Delivered = 2, Read = 3, Failed = 4 }

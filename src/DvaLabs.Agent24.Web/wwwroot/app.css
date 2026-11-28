@@ -1,0 +1,6 @@
+:root { color-scheme: light dark; --bg:#f8fafc; --fg:#0f172a; --bar:#0f172a; --bar-fg:#f8fafc; }
+@media (prefers-color-scheme: dark) { :root { --bg:#0b1220; --fg:#e2e8f0; --bar:#020617; --bar-fg:#f8fafc; } }
+html, body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--fg); }
+.topbar { background:var(--bar); color:var(--bar-fg); padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 12px; font-weight:600; }
+.topbar small { font-weight:400; opacity:.7; }
+.content { padding:16px; max-width:720px; margin:0 auto; }

@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\DvaLabs.Agent24.Domain\DvaLabs.Agent24.Domain.csproj" />
+  </ItemGroup>
+</Project>

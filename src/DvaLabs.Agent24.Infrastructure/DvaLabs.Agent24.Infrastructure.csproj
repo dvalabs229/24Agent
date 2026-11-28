@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="..\DvaLabs.Agent24.Application\DvaLabs.Agent24.Application.csproj" />
+  </ItemGroup>
+</Project>
