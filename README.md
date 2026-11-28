@@ -6,9 +6,19 @@ L'agent IA qui gère vos clients 24h/24. Voir `docs/`.
 
 ```bash
 docker compose -f docker-compose.dev.yml up -d   # Postgres+pgvector, Wuzapi (lancé aussi au démarrage du Codespace)
+dotnet tool restore                              # installe dotnet-ef (versionné dans .config/)
 dotnet build
 dotnet test
-dotnet run --project src/DvaLabs.Agent24.Web
+dotnet run --project src/DvaLabs.Agent24.Web     # profil Development, migrations appliquées au démarrage
+```
+
+## Migrations EF Core
+
+```bash
+dotnet ef migrations add <Nom> \
+  --project src/DvaLabs.Agent24.Infrastructure \
+  --startup-project src/DvaLabs.Agent24.Web \
+  --output-dir Persistence/Migrations
 ```
 
 Ouvrir le port **5080** (onglet Ports). Santé : `/health`.

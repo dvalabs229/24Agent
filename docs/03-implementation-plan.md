@@ -4,8 +4,8 @@ Chaque étape livre un zip incrémental, buildable et testé (`dotnet build`, `d
 
 | # | Étape | Critères d'acceptation |
 |---|---|---|
-| 0 | **Initialisation** (ce zip) | Le build passe ; `dotnet test` vert ; `/health` répond 200 ; la page d'accueil s'affiche ; Postgres et Wuzapi démarrent via compose |
-| 1 | **Auth + tenants + onboarding** | Inscription crée Tenant + Owner ; connexion/déconnexion ; toutes les requêtes filtrées par tenant (test d'isolation) |
+| 0 | **Initialisation** ✅ | Le build passe ; `dotnet test` vert ; `/health` répond 200 ; la page d'accueil s'affiche ; Postgres et Wuzapi démarrent via compose |
+| 1 | **Auth + tenants + onboarding** (en cours) | Inscription crée Tenant + Owner ; connexion/déconnexion ; toutes les requêtes filtrées par tenant (test d'isolation) |
 | 2 | **Connexion WhatsApp (Wuzapi)** | QR code affiché dans l'app ; statut Connected/Disconnected mis à jour ; reconnexion possible |
 | 3 | **Inbox** | Réception des messages en temps réel ; envoi manuel ; doublons de webhook ignorés ; fonctionne sur mobile |
 | 4 | **Base de connaissance** | CRUD des entrées ; découpage + embeddings (Voyage) ; recherche par similarité limitée au tenant |

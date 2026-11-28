@@ -1,0 +1,122 @@
+using System.Reflection;
+using DvaLabs.Agent24.Application.Abstractions;
+using DvaLabs.Agent24.Domain.Common;
+using DvaLabs.Agent24.Domain.Entities;
+using DvaLabs.Agent24.Infrastructure.Auth;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
+
+namespace DvaLabs.Agent24.Infrastructure.Persistence;
+
+public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRole<Guid>, Guid>
+{
+    private static readonly MethodInfo ConfigureTenantEntityMethod =
+        typeof(AppDbContext).GetMethod(nameof(ConfigureTenantEntity), BindingFlags.NonPublic | BindingFlags.Instance)!;
+
+    private readonly ITenantContext _tenantContext;
+
+    public AppDbContext(DbContextOptions<AppDbContext> options, ITenantContext tenantContext) : base(options)
+    {
+        _tenantContext = tenantContext;
+    }
+
+    public DbSet<Tenant> Tenants => Set<Tenant>();
+    public DbSet<Channel> Channels => Set<Channel>();
+    public DbSet<Contact> Contacts => Set<Contact>();
+    public DbSet<Conversation> Conversations => Set<Conversation>();
+    public DbSet<Message> Messages => Set<Message>();
+    public DbSet<KnowledgeItem> KnowledgeItems => Set<KnowledgeItem>();
+
+    /// <summary>Utilisé par les filtres de requête. Guid.Empty ne correspond à aucune ligne : sans tenant, on ne voit rien.</summary>
+    private Guid CurrentTenantId => _tenantContext.TenantId ?? Guid.Empty;
+
+    protected override void OnModelCreating(ModelBuilder builder)
+    {
+        base.OnModelCreating(builder);
+
+        builder.Entity<Tenant>(e => e.Property(x => x.Name).HasMaxLength(200).IsRequired());
+
+        builder.Entity<ApplicationUser>()
+            .HasOne<Tenant>().WithMany().HasForeignKey(u => u.TenantId).OnDelete(DeleteBehavior.Restrict);
+
+        builder.Entity<Channel>(e =>
+        {
+            e.Property(x => x.DisplayName).HasMaxLength(200).IsRequired();
+            e.Property(x => x.ExternalId).HasMaxLength(200);
+        });
+
+        builder.Entity<Contact>(e =>
+        {
+            e.Property(x => x.ExternalId).HasMaxLength(100).IsRequired();
+            e.Property(x => x.DisplayName).HasMaxLength(200);
+            e.HasOne<Channel>().WithMany().HasForeignKey(x => x.ChannelId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.ChannelId, x.ExternalId }).IsUnique();
+        });
+
+        builder.Entity<Conversation>(e =>
+        {
+            e.Property(x => x.AttentionReason).HasMaxLength(500);
+            e.HasOne<Channel>().WithMany().HasForeignKey(x => x.ChannelId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Contact>().WithMany().HasForeignKey(x => x.ContactId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.ChannelId, x.ContactId }).IsUnique();
+            e.HasIndex(x => new { x.TenantId, x.LastMessageAt });
+        });
+
+        builder.Entity<Message>(e =>
+        {
+            e.Property(x => x.Text).HasMaxLength(8000).IsRequired();
+            e.Property(x => x.ExternalMessageId).HasMaxLength(200);
+            e.HasOne<Conversation>().WithMany().HasForeignKey(x => x.ConversationId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.ConversationId, x.CreatedAt });
+        });
+
+        builder.Entity<KnowledgeItem>(e =>
+        {
+            e.Property(x => x.Title).HasMaxLength(300).IsRequired();
+            e.Property(x => x.Content).IsRequired();
+        });
+
+        // Filet de sécurité : toute entité héritant de TenantEntity reçoit automatiquement
+        // le filtre de tenant et la clé étrangère vers Tenant. Impossible de l'oublier.
+        var tenantEntityTypes = builder.Model.GetEntityTypes()
+            .Where(t => typeof(TenantEntity).IsAssignableFrom(t.ClrType))
+            .Select(t => t.ClrType)
+            .ToList();
+        foreach (var clrType in tenantEntityTypes)
+            ConfigureTenantEntityMethod.MakeGenericMethod(clrType).Invoke(this, [builder]);
+    }
+
+    private void ConfigureTenantEntity<T>(ModelBuilder builder) where T : TenantEntity
+    {
+        builder.Entity<T>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
+        builder.Entity<T>().HasOne<Tenant>().WithMany().HasForeignKey(e => e.TenantId).OnDelete(DeleteBehavior.Restrict);
+    }
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        EnforceTenantOnWrites();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        EnforceTenantOnWrites();
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    /// <summary>On n'écrit jamais une donnée de tenant sans tenant courant, ni pour un autre tenant.</summary>
+    private void EnforceTenantOnWrites()
+    {
+        var changed = ChangeTracker.Entries<TenantEntity>()
+            .Where(e => e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
+            .ToList();
+        if (changed.Count == 0) return;
+
+        if (_tenantContext.TenantId is not { } current)
+            throw new InvalidOperationException("Écriture de données de tenant sans tenant courant.");
+
+        if (changed.Any(e => e.Entity.TenantId != current))
+            throw new InvalidOperationException("Écriture de données appartenant à un autre tenant.");
+    }
+}

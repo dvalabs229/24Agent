@@ -1,6 +1,15 @@
-:root { color-scheme: light dark; --bg:#f8fafc; --fg:#0f172a; --bar:#0f172a; --bar-fg:#f8fafc; }
-@media (prefers-color-scheme: dark) { :root { --bg:#0b1220; --fg:#e2e8f0; --bar:#020617; --bar-fg:#f8fafc; } }
+:root { color-scheme: light dark; --bg:#f8fafc; --fg:#0f172a; --bar:#0f172a; --bar-fg:#f8fafc; --card:#ffffff; --border:#cbd5e1; --accent:#2563eb; --accent-fg:#ffffff; --danger:#b91c1c; }
+@media (prefers-color-scheme: dark) { :root { --bg:#0b1220; --fg:#e2e8f0; --bar:#020617; --bar-fg:#f8fafc; --card:#111a2e; --border:#334155; --accent:#3b82f6; --accent-fg:#ffffff; --danger:#f87171; } }
+* { box-sizing: border-box; }
 html, body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--fg); }
-.topbar { background:var(--bar); color:var(--bar-fg); padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 12px; font-weight:600; }
+.topbar { background:var(--bar); color:var(--bar-fg); padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 12px; font-weight:600; display:flex; align-items:center; justify-content:space-between; gap:12px; }
 .topbar small { font-weight:400; opacity:.7; }
+.logout { margin:0; }
+.logout button { background:transparent; color:var(--bar-fg); border:1px solid rgba(255,255,255,.4); border-radius:8px; padding:6px 10px; font-size:.85rem; cursor:pointer; }
 .content { padding:16px; max-width:720px; margin:0 auto; }
+.auth-form { display:flex; flex-direction:column; gap:12px; background:var(--card); border:1px solid var(--border); border-radius:12px; padding:16px; margin-bottom:16px; }
+.auth-form label { display:flex; flex-direction:column; gap:4px; font-size:.9rem; }
+.auth-form input { font:inherit; padding:10px 12px; border:1px solid var(--border); border-radius:8px; background:var(--bg); color:var(--fg); }
+.auth-form button { font:inherit; font-weight:600; padding:12px; border:0; border-radius:8px; background:var(--accent); color:var(--accent-fg); cursor:pointer; }
+.error { color:var(--danger); font-size:.85rem; margin:0; }
+a { color:var(--accent); }

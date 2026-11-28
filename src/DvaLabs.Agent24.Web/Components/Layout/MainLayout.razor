@@ -1,6 +1,16 @@
 @inherits LayoutComponentBase
 
-<header class="topbar">24Agent <small>by DVA Labs</small></header>
+<header class="topbar">
+    <span>24Agent <small>by DVA Labs</small></span>
+    <AuthorizeView>
+        <Authorized>
+            <form action="/account/logout" method="post" class="logout">
+                <AntiforgeryToken />
+                <button type="submit">Se déconnecter</button>
+            </form>
+        </Authorized>
+    </AuthorizeView>
+</header>
 <main class="content">
     @Body
 </main>

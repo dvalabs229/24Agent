@@ -13,5 +13,6 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/DvaLabs.Agent24.Domain.Tests/DvaLabs.Agent24.Domain.Tests.csproj" />
+    <Project Path="tests/DvaLabs.Agent24.Infrastructure.Tests/DvaLabs.Agent24.Infrastructure.Tests.csproj" />
   </Folder>
 </Solution>

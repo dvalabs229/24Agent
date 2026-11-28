@@ -1,7 +1,13 @@
 @page "/"
+@attribute [Authorize]
+@using DvaLabs.Agent24.Application.Abstractions
 
 <PageTitle>24Agent by DVA Labs</PageTitle>
 
-<h1>24Agent</h1>
-<p>L'agent IA qui gère vos clients 24h/24.</p>
-<p><em>Socle technique initialisé. Les écrans arrivent avec les prochaines étapes.</em></p>
+<AuthorizeView Context="auth">
+    <Authorized>
+        <h1>Bonjour, @auth.User.Identity?.Name</h1>
+        <p>Espace de travail : <strong>@auth.User.FindFirst(TenantClaimTypes.TenantName)?.Value</strong></p>
+        <p><em>Les écrans (canaux, conversations, base de connaissance) arrivent avec les prochaines étapes.</em></p>
+    </Authorized>
+</AuthorizeView>

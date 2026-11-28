@@ -25,3 +25,8 @@ Format court : contexte → décision → conséquences.
 
 ## ADR-008 — Environnement de développement
 **Décision :** GitHub Codespaces + devcontainer + `docker-compose.dev.yml`. Livraison par zips incrémentaux ; le build/test sur Codespaces fait foi.
+
+## ADR-009 — Authentification et isolation des tenants
+**Décision :** ASP.NET Core Identity (cookie) avec `ApplicationUser.TenantId` ; le tenant est copié dans un claim (`tenant_id`). `TenantContext` (scopé) est renseigné par un middleware pour le web, et explicitement par le worker. `AppDbContext` applique **automatiquement** un filtre de tenant et une clé étrangère à toute entité héritant de `TenantEntity` (impossible de l'oublier). Sans tenant courant, les requêtes ne renvoient rien ; une écriture sans tenant, ou pour un autre tenant, lève une exception. L'inscription crée Tenant + utilisateur dans une transaction.
+**Pages d'authentification :** rendu statique côté serveur (SSR, formulaires POST) pour que le cookie soit posé par une vraie requête HTTP ; les pages interactives (inbox) viendront avec un rendu `InteractiveServer` par page.
+**À prévoir :** pour les circuits interactifs, résoudre le tenant depuis `AuthenticationStateProvider` ; confirmation d'e-mail et réinitialisation du mot de passe ; persistance des clés Data Protection en production ; rôles (Owner / agent humain).

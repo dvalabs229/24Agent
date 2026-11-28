@@ -1,0 +1,73 @@
+@page "/login"
+@using System.ComponentModel.DataAnnotations
+@using DvaLabs.Agent24.Infrastructure.Auth
+@using Microsoft.AspNetCore.Identity
+@inject SignInManager<ApplicationUser> SignInManager
+@inject NavigationManager Navigation
+
+<PageTitle>Connexion - 24Agent</PageTitle>
+
+<h1>Connexion</h1>
+
+<EditForm Model="Input" FormName="login" method="post" OnValidSubmit="HandleValidSubmit" class="auth-form">
+    <DataAnnotationsValidator />
+
+    @if (!string.IsNullOrEmpty(error))
+    {
+        <p class="error">@error</p>
+    }
+
+    <label>Adresse e-mail
+        <InputText type="email" @bind-Value="Input.Email" autocomplete="username" />
+    </label>
+    <ValidationMessage For="() => Input.Email" class="error" />
+
+    <label>Mot de passe
+        <InputText type="password" @bind-Value="Input.Password" autocomplete="current-password" />
+    </label>
+    <ValidationMessage For="() => Input.Password" class="error" />
+
+    <button type="submit">Se connecter</button>
+</EditForm>
+
+<p>Pas encore de compte ? <a href="/register">Créer un espace</a></p>
+
+@code {
+    private string? error;
+
+    [SupplyParameterFromForm]
+    private LoginInput Input { get; set; } = new();
+
+    [SupplyParameterFromQuery(Name = "ReturnUrl")]
+    private string? ReturnUrl { get; set; }
+
+    private async Task HandleValidSubmit()
+    {
+        var result = await SignInManager.PasswordSignInAsync(
+            Input.Email, Input.Password, isPersistent: true, lockoutOnFailure: true);
+
+        if (result.Succeeded)
+        {
+            Navigation.NavigateTo(IsLocalUrl(ReturnUrl) ? ReturnUrl! : "/");
+            return;
+        }
+
+        error = result.IsLockedOut
+            ? "Compte temporairement verrouillé. Réessayez dans quelques minutes."
+            : "E-mail ou mot de passe incorrect.";
+    }
+
+    // Évite les redirections ouvertes : uniquement des chemins locaux.
+    private static bool IsLocalUrl(string? url) =>
+        !string.IsNullOrEmpty(url) && url[0] == '/' && (url.Length == 1 || (url[1] != '/' && url[1] != '\\'));
+
+    private sealed class LoginInput
+    {
+        [Required(ErrorMessage = "L'adresse e-mail est obligatoire.")]
+        [EmailAddress(ErrorMessage = "Adresse e-mail invalide.")]
+        public string Email { get; set; } = "";
+
+        [Required(ErrorMessage = "Le mot de passe est obligatoire.")]
+        public string Password { get; set; } = "";
+    }
+}

@@ -1,0 +1,93 @@
+@page "/register"
+@using System.ComponentModel.DataAnnotations
+@using DvaLabs.Agent24.Application.Abstractions
+@using DvaLabs.Agent24.Infrastructure.Auth
+@using Microsoft.AspNetCore.Identity
+@inject IRegistrationService Registration
+@inject UserManager<ApplicationUser> UserManager
+@inject SignInManager<ApplicationUser> SignInManager
+@inject NavigationManager Navigation
+
+<PageTitle>Créer un compte - 24Agent</PageTitle>
+
+<h1>Créer votre espace</h1>
+
+<EditForm Model="Input" FormName="register" method="post" OnValidSubmit="HandleValidSubmit" class="auth-form">
+    <DataAnnotationsValidator />
+
+    @foreach (var error in errors)
+    {
+        <p class="error">@error</p>
+    }
+
+    <label>Nom de l'entreprise
+        <InputText @bind-Value="Input.CompanyName" autocomplete="organization" />
+    </label>
+    <ValidationMessage For="() => Input.CompanyName" class="error" />
+
+    <label>Adresse e-mail
+        <InputText type="email" @bind-Value="Input.Email" autocomplete="username" />
+    </label>
+    <ValidationMessage For="() => Input.Email" class="error" />
+
+    <label>Mot de passe (10 caractères minimum)
+        <InputText type="password" @bind-Value="Input.Password" autocomplete="new-password" />
+    </label>
+    <ValidationMessage For="() => Input.Password" class="error" />
+
+    <label>Confirmer le mot de passe
+        <InputText type="password" @bind-Value="Input.ConfirmPassword" autocomplete="new-password" />
+    </label>
+    <ValidationMessage For="() => Input.ConfirmPassword" class="error" />
+
+    <button type="submit">Créer mon compte</button>
+</EditForm>
+
+<p>Déjà inscrit ? <a href="/login">Se connecter</a></p>
+
+@code {
+    private IReadOnlyList<string> errors = [];
+
+    [SupplyParameterFromForm]
+    private RegisterInput Input { get; set; } = new();
+
+    private async Task HandleValidSubmit()
+    {
+        var result = await Registration.RegisterAsync(
+            new RegisterRequest(Input.CompanyName, Input.Email, Input.Password));
+
+        if (!result.Succeeded)
+        {
+            errors = result.Errors;
+            return;
+        }
+
+        var user = await UserManager.FindByIdAsync(result.UserId!.Value.ToString());
+        if (user is null)
+        {
+            Navigation.NavigateTo("/login");
+            return;
+        }
+
+        await SignInManager.SignInAsync(user, isPersistent: true);
+        Navigation.NavigateTo("/");
+    }
+
+    private sealed class RegisterInput
+    {
+        [Required(ErrorMessage = "Le nom de l'entreprise est obligatoire.")]
+        [StringLength(200)]
+        public string CompanyName { get; set; } = "";
+
+        [Required(ErrorMessage = "L'adresse e-mail est obligatoire.")]
+        [EmailAddress(ErrorMessage = "Adresse e-mail invalide.")]
+        public string Email { get; set; } = "";
+
+        [Required(ErrorMessage = "Le mot de passe est obligatoire.")]
+        [MinLength(10, ErrorMessage = "10 caractères minimum.")]
+        public string Password { get; set; } = "";
+
+        [Compare(nameof(Password), ErrorMessage = "Les mots de passe ne correspondent pas.")]
+        public string ConfirmPassword { get; set; } = "";
+    }
+}
