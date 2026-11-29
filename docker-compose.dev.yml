@@ -1,4 +1,5 @@
 # Services de développement (lancés dans le Codespace, pas sur votre PC).
+# Valeurs « dev_* » : jetables, uniquement pour du développement local avec des données fictives.
 services:
   postgres:
     image: pgvector/pgvector:pg17
@@ -13,15 +14,27 @@ services:
       - pgdata:/var/lib/postgresql/data
 
   wuzapi:
-    # À vérifier : nom de l'image, tag et variables (voir le README du projet Wuzapi).
+    # À vérifier : nom de l'image et tag (le dépôt Wuzapi fournit un Dockerfile ; si le pull échoue, construire depuis le dépôt).
     image: asternic/wuzapi:latest
     restart: unless-stopped
+    # Pas de téléchargement des médias : le MVP ne traite que le texte (webhooks légers).
+    command: ["-skipmedia=true"]
     environment:
-      WUZAPI_ADMIN_TOKEN: dev_admin_token_change_me
+      WUZAPI_ADMIN_TOKEN: ${WUZAPI_ADMIN_TOKEN:-dev_admin_token_change_me}
+      # 32 octets exactement. Sans clé stable, Wuzapi en génère une au hasard à chaque démarrage
+      # et perd les clés HMAC chiffrées (les webhooks ne seraient plus signés correctement).
+      WUZAPI_GLOBAL_ENCRYPTION_KEY: ${WUZAPI_GLOBAL_ENCRYPTION_KEY:-dev-only-encryption-key-32bytes!}
+      # Les webhooks sont envoyés en JSON (le format par défaut est « form »), requis pour la signature HMAC.
+      WEBHOOK_FORMAT: json
+      WUZAPI_IGNORE_GROUP_EVENTS: "true"
+      TZ: Africa/Porto-Novo
     ports:
       - "8081:8080"
     volumes:
       - wuzapidata:/app/dbdata
+    # Permet à Wuzapi (dans Docker) de joindre l'application qui tourne sur la machine hôte (port 5080).
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
 
 volumes:
   pgdata:

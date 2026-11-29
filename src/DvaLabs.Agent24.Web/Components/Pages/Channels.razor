@@ -1,0 +1,247 @@
+@page "/channels"
+@attribute [Authorize]
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inherits TenantAwareComponentBase
+@implements IDisposable
+@using DvaLabs.Agent24.Application.Abstractions
+@using DvaLabs.Agent24.Domain
+@inject IChannelManagementService ChannelService
+@inject IChannelSessionService SessionService
+
+<PageTitle>Canaux - 24Agent</PageTitle>
+
+<h1>Canaux WhatsApp</h1>
+
+@if (!string.IsNullOrEmpty(pageError))
+{
+    <p class="error">@pageError</p>
+}
+
+<form class="auth-form" @onsubmit="CreateAsync">
+    <label>Nom du canal
+        <input @bind="newName" @bind:event="oninput" maxlength="200" placeholder="Ex. Boutique principale" />
+    </label>
+    <button type="submit" disabled="@busy">Ajouter un canal</button>
+</form>
+
+@if (rows.Count == 0)
+{
+    <p><em>Aucun canal pour le moment.</em></p>
+}
+
+@foreach (var row in rows)
+{
+    <section class="channel-card" @key="row.Id">
+        <header>
+            <strong>@row.Name</strong>
+            <span class="badge @StatusClass(row.Status)">@StatusLabel(row.Status)</span>
+        </header>
+
+        @if (row.Status == ChannelStatus.Pairing)
+        {
+            @if (row.Qr is not null)
+            {
+                <img class="qr" src="@row.Qr" alt="QR code WhatsApp" />
+                <p>Sur le téléphone : WhatsApp &gt; Paramètres &gt; Appareils connectés &gt; Associer un appareil, puis scannez ce code.</p>
+            }
+            else
+            {
+                <p><em>Préparation du QR code…</em></p>
+            }
+        }
+
+        @if (!string.IsNullOrEmpty(row.Error))
+        {
+            <p class="error">@row.Error</p>
+        }
+
+        <div class="actions">
+            @if (row.Status == ChannelStatus.Disconnected)
+            {
+                <button type="button" disabled="@busy" @onclick="() => StartAsync(row)">Connecter</button>
+            }
+            else
+            {
+                <button type="button" class="secondary" disabled="@busy" @onclick="() => DisconnectAsync(row)">Déconnecter</button>
+                <button type="button" class="secondary" disabled="@busy" @onclick="() => LogoutAsync(row)">Délier le numéro</button>
+            }
+        </div>
+    </section>
+}
+
+<style>
+    .channel-card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:16px; margin-bottom:16px; display:flex; flex-direction:column; gap:12px; }
+    .channel-card header { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+    .channel-card .qr { width:100%; max-width:280px; align-self:center; background:#fff; padding:8px; border-radius:8px; }
+    .channel-card .actions { display:flex; flex-wrap:wrap; gap:8px; }
+    .channel-card button, .auth-form button { font:inherit; font-weight:600; padding:10px 14px; border:0; border-radius:8px; background:var(--accent); color:var(--accent-fg); cursor:pointer; }
+    .channel-card button.secondary { background:transparent; color:var(--fg); border:1px solid var(--border); }
+    .channel-card button:disabled, .auth-form button:disabled { opacity:.5; cursor:default; }
+    .badge { font-size:.8rem; padding:2px 10px; border-radius:999px; border:1px solid var(--border); }
+    .badge.ok { border-color:#16a34a; color:#16a34a; }
+    .badge.wait { border-color:#d97706; color:#d97706; }
+</style>
+
+@code {
+    private sealed class Row
+    {
+        public Guid Id { get; init; }
+        public string Name { get; init; } = string.Empty;
+        public ChannelStatus Status { get; set; }
+        public string? Qr { get; set; }
+        public string? Error { get; set; }
+    }
+
+    private readonly List<Row> rows = [];
+    private readonly CancellationTokenSource cts = new();
+    // Un seul appel à la fois : le DbContext du circuit n'est pas thread-safe.
+    // Les actions de l'utilisateur attendent leur tour ; le rafraîchissement automatique, lui, saute son tour.
+    private readonly SemaphoreSlim gate = new(1, 1);
+    private PeriodicTimer? timer;
+    private string newName = string.Empty;
+    private string? pageError;
+    private bool busy;
+
+    protected override async Task OnTenantReadyAsync()
+    {
+        await gate.WaitAsync(cts.Token);
+        try
+        {
+            var list = await ChannelService.ListAsync(cts.Token);
+            rows.Clear();
+            rows.AddRange(list.Select(c => new Row { Id = c.Id, Name = c.DisplayName, Status = c.Status }));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            pageError = "Impossible de charger les canaux.";
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender) _ = PollAsync();
+    }
+
+    private async Task PollAsync()
+    {
+        timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+        try
+        {
+            do
+            {
+                await RefreshAllAsync();
+                // Appairage en cours : rafraîchissement rapide (QR puis « Connecté »), sinon plus calme.
+                timer.Period = rows.Any(r => r.Status == ChannelStatus.Pairing)
+                    ? TimeSpan.FromSeconds(3)
+                    : TimeSpan.FromSeconds(10);
+            }
+            while (await timer.WaitForNextTickAsync(cts.Token));
+        }
+        catch (OperationCanceledException)
+        {
+            // page quittée
+        }
+    }
+
+    private async Task RefreshAllAsync()
+    {
+        if (cts.IsCancellationRequested || !await gate.WaitAsync(0)) return;
+        try
+        {
+            foreach (var row in rows.ToList())
+                Apply(row, await SessionService.GetStateAsync(row.Id, cts.Token));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            pageError = "Impossible de rafraîchir l'état des canaux.";
+        }
+        finally
+        {
+            gate.Release();
+        }
+        if (!cts.IsCancellationRequested) await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task CreateAsync()
+    {
+        pageError = null;
+        await RunExclusiveAsync(async () =>
+        {
+            try
+            {
+                var created = await ChannelService.CreateWhatsAppChannelAsync(newName, cts.Token);
+                rows.Add(new Row { Id = created.Id, Name = created.DisplayName, Status = created.Status });
+                newName = string.Empty;
+            }
+            catch (ArgumentException ex)
+            {
+                pageError = ex.Message.Contains("obligatoire", StringComparison.OrdinalIgnoreCase)
+                    ? "Le nom est obligatoire."
+                    : ex.Message;
+            }
+        }, () => pageError = "Impossible de créer le canal.");
+    }
+
+    private Task StartAsync(Row row) => RunSessionActionAsync(row, () => SessionService.StartAsync(row.Id, cts.Token));
+    private Task DisconnectAsync(Row row) => RunSessionActionAsync(row, () => SessionService.DisconnectAsync(row.Id, cts.Token));
+    private Task LogoutAsync(Row row) => RunSessionActionAsync(row, () => SessionService.LogoutAsync(row.Id, cts.Token));
+
+    private Task RunSessionActionAsync(Row row, Func<Task<ChannelSessionState>> action) =>
+        RunExclusiveAsync(async () => Apply(row, await action()), () => row.Error = "Action impossible pour le moment.");
+
+    private async Task RunExclusiveAsync(Func<Task> work, Action onFailure)
+    {
+        busy = true;
+        try
+        {
+            await gate.WaitAsync(cts.Token);
+            try
+            {
+                await work();
+            }
+            finally
+            {
+                gate.Release();
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            onFailure();
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private static void Apply(Row row, ChannelSessionState state)
+    {
+        row.Status = state.Status;
+        row.Qr = state.QrCodeDataUri;
+        row.Error = state.Error;
+    }
+
+    private static string StatusLabel(ChannelStatus status) => status switch
+    {
+        ChannelStatus.Connected => "Connecté",
+        ChannelStatus.Pairing => "Appairage en cours",
+        _ => "Déconnecté",
+    };
+
+    private static string StatusClass(ChannelStatus status) => status switch
+    {
+        ChannelStatus.Connected => "ok",
+        ChannelStatus.Pairing => "wait",
+        _ => string.Empty,
+    };
+
+    public void Dispose()
+    {
+        cts.Cancel();
+        timer?.Dispose();
+    }
+}

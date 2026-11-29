@@ -8,6 +8,7 @@
     <Authorized>
         <h1>Bonjour, @auth.User.Identity?.Name</h1>
         <p>Espace de travail : <strong>@auth.User.FindFirst(TenantClaimTypes.TenantName)?.Value</strong></p>
-        <p><em>Les écrans (canaux, conversations, base de connaissance) arrivent avec les prochaines étapes.</em></p>
+        <p><a href="/channels">Canaux WhatsApp</a></p>
+        <p><em>Les écrans (conversations, base de connaissance) arrivent avec les prochaines étapes.</em></p>
     </Authorized>
 </AuthorizeView>

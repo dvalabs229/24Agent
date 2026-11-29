@@ -27,6 +27,7 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRo
     public DbSet<Conversation> Conversations => Set<Conversation>();
     public DbSet<Message> Messages => Set<Message>();
     public DbSet<KnowledgeItem> KnowledgeItems => Set<KnowledgeItem>();
+    public DbSet<InboundEvent> InboundEvents => Set<InboundEvent>();
 
     /// <summary>Utilisé par les filtres de requête. Guid.Empty ne correspond à aucune ligne : sans tenant, on ne voit rien.</summary>
     private Guid CurrentTenantId => _tenantContext.TenantId ?? Guid.Empty;
@@ -69,6 +70,18 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRo
             e.Property(x => x.ExternalMessageId).HasMaxLength(200);
             e.HasOne<Conversation>().WithMany().HasForeignKey(x => x.ConversationId).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(x => new { x.ConversationId, x.CreatedAt });
+        });
+
+        builder.Entity<InboundEvent>(e =>
+        {
+            e.Property(x => x.EventType).HasMaxLength(50).IsRequired();
+            e.Property(x => x.ExternalMessageId).HasMaxLength(200).IsRequired();
+            e.Property(x => x.Payload).IsRequired();
+            e.HasOne<Channel>().WithMany().HasForeignKey(x => x.ChannelId).OnDelete(DeleteBehavior.Restrict);
+            // Idempotence : un webhook rejoué ne crée jamais de doublon.
+            e.HasIndex(x => new { x.ChannelId, x.ExternalMessageId }).IsUnique();
+            // Le worker cherchera les événements non traités.
+            e.HasIndex(x => x.ProcessedAt);
         });
 
         builder.Entity<KnowledgeItem>(e =>

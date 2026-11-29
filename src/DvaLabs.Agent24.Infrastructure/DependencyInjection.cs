@@ -1,11 +1,14 @@
 using DvaLabs.Agent24.Application.Abstractions;
 using DvaLabs.Agent24.Infrastructure.Auth;
+using DvaLabs.Agent24.Infrastructure.Channels;
 using DvaLabs.Agent24.Infrastructure.Options;
 using DvaLabs.Agent24.Infrastructure.Persistence;
 using DvaLabs.Agent24.Infrastructure.Tenancy;
+using DvaLabs.Agent24.Infrastructure.Wuzapi;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace DvaLabs.Agent24.Infrastructure;
 
@@ -15,6 +18,7 @@ public static class DependencyInjection
     {
         services.AddOptions<LlmOptions>().Bind(configuration.GetSection(LlmOptions.SectionName));
         services.AddOptions<EmbeddingOptions>().Bind(configuration.GetSection(EmbeddingOptions.SectionName));
+        services.AddOptions<WuzapiOptions>().Bind(configuration.GetSection(WuzapiOptions.SectionName));
 
         var connectionString = configuration.GetConnectionString("Default");
         if (string.IsNullOrWhiteSpace(connectionString))
@@ -25,7 +29,22 @@ public static class DependencyInjection
         services.AddDbContext<AppDbContext>(o => o.UseNpgsql(connectionString));
         services.AddScoped<IRegistrationService, RegistrationService>();
 
-        // Prochains zips : connecteur Wuzapi, clients LLM / embeddings.
+        // Canaux et WhatsApp (Wuzapi).
+        services.AddSingleton(TimeProvider.System);
+        services.AddSingleton<WuzapiInstanceKeys>();
+        services.AddSingleton<SendRateLimiter>();
+        services.AddHttpClient<WuzapiClient>((sp, http) =>
+        {
+            var wuzapi = sp.GetRequiredService<IOptions<WuzapiOptions>>().Value;
+            http.BaseAddress = new Uri(wuzapi.BaseUrl.TrimEnd('/') + "/");
+            http.Timeout = TimeSpan.FromSeconds(30);
+        });
+        services.AddScoped<IChannelConnector, WuzapiChannelConnector>();
+        services.AddScoped<IChannelManagementService, ChannelManagementService>();
+        services.AddScoped<IChannelSessionService, WuzapiChannelSessionService>();
+        services.AddScoped<WuzapiWebhookHandler>();
+
+        // Prochains zips : clients LLM / embeddings.
         return services;
     }
 }

@@ -1,0 +1,33 @@
+using DvaLabs.Agent24.Domain;
+
+namespace DvaLabs.Agent24.Application.Abstractions;
+
+public sealed record ChannelSummary(Guid Id, string DisplayName, ChannelStatus Status, bool AgentEnabled);
+
+/// <summary>Création et liste des canaux du tenant courant.</summary>
+public interface IChannelManagementService
+{
+    Task<IReadOnlyList<ChannelSummary>> ListAsync(CancellationToken ct = default);
+
+    /// <exception cref="ArgumentException">Nom vide ou trop long.</exception>
+    Task<ChannelSummary> CreateWhatsAppChannelAsync(string displayName, CancellationToken ct = default);
+}
+
+/// <summary>État de la session côté fournisseur. <paramref name="QrCodeDataUri"/> n'est renseigné que pendant l'appairage.</summary>
+public sealed record ChannelSessionState(ChannelStatus Status, string? QrCodeDataUri = null, string? Error = null);
+
+/// <summary>Cycle de vie de la session d'un canal (appairage par QR code, statut, déconnexion).</summary>
+public interface IChannelSessionService
+{
+    /// <summary>Prépare l'instance chez le fournisseur si besoin et lance la connexion (QR code si aucune session).</summary>
+    Task<ChannelSessionState> StartAsync(Guid channelId, CancellationToken ct = default);
+
+    /// <summary>Lit l'état réel chez le fournisseur et met à jour le statut du canal.</summary>
+    Task<ChannelSessionState> GetStateAsync(Guid channelId, CancellationToken ct = default);
+
+    /// <summary>Coupe la connexion en gardant la session : une reconnexion ne demande pas de nouveau QR.</summary>
+    Task<ChannelSessionState> DisconnectAsync(Guid channelId, CancellationToken ct = default);
+
+    /// <summary>Délie le numéro : un nouveau QR sera nécessaire.</summary>
+    Task<ChannelSessionState> LogoutAsync(Guid channelId, CancellationToken ct = default);
+}
