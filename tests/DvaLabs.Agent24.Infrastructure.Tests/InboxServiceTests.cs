@@ -26,10 +26,14 @@ public sealed class InboxServiceTests : InboxTestBase
 
     private readonly FakeConnector _connector = new();
 
+    // Horloge fixe, postérieure aux messages de départ (T0) : sans elle, le test dépendait de l'heure réelle
+    // (un envoi daté avant le dernier message connu ne met pas à jour l'aperçu de la conversation).
+    private readonly ManualTimeProvider _clock = new(T0.AddMinutes(30));
+
     private (InboxService Service, AppDbContext Db) NewService(Guid tenantId)
     {
         var (db, tenant) = NewScope(tenantId);
-        var service = new InboxService(db, tenant, [_connector], Notifier, TimeProvider.System, NullLogger<InboxService>.Instance);
+        var service = new InboxService(db, tenant, [_connector], Notifier, _clock, NullLogger<InboxService>.Instance);
         return (service, db);
     }
 

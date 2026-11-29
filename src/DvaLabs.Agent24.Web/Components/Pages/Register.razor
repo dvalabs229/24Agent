@@ -48,8 +48,10 @@
 @code {
     private IReadOnlyList<string> errors = [];
 
+    private RegisterInput? _input;
+
     [SupplyParameterFromForm]
-    private RegisterInput Input { get; set; } = new();
+    private RegisterInput Input { get => _input ??= new(); set => _input = value; }
 
     private async Task HandleValidSubmit()
     {

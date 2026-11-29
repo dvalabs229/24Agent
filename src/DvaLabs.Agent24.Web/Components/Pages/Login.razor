@@ -35,8 +35,10 @@
 @code {
     private string? error;
 
+    private LoginInput? _input;
+
     [SupplyParameterFromForm]
-    private LoginInput Input { get; set; } = new();
+    private LoginInput Input { get => _input ??= new(); set => _input = value; }
 
     [SupplyParameterFromQuery(Name = "ReturnUrl")]
     private string? ReturnUrl { get; set; }

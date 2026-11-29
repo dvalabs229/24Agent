@@ -59,7 +59,7 @@ public abstract class InboxTestBase : IDisposable
     }
 
     protected InboundEventProcessor NewProcessor(AppDbContext db, TenantContext tenant) =>
-        new(db, tenant, Notifier, TimeProvider.System, NullLogger<InboundEventProcessor>.Instance);
+        new(db, tenant, Notifier, new ManualTimeProvider(T0.AddMinutes(5)), NullLogger<InboundEventProcessor>.Instance);
 
     protected async Task<ProcessOutcome> ProcessAsync(Tenant tenant, InboundEvent evt)
     {

@@ -23,13 +23,13 @@ builder.Services.AddSingleton<UiClock>();
 if (builder.Environment.IsDevelopment())
 {
     // Codespaces : le proxy transmet l'adresse publique dans X-Forwarded-*. Dev uniquement :
-    // en production, ne faire confiance qu'au vrai proxy (KnownProxies / KnownNetworks).
+    // en production, ne faire confiance qu'au vrai proxy (KnownProxies / KnownIPNetworks).
     builder.Services.Configure<ForwardedHeadersOptions>(options =>
     {
         options.ForwardedHeaders = ForwardedHeaders.XForwardedFor
             | ForwardedHeaders.XForwardedProto
             | ForwardedHeaders.XForwardedHost;
-        options.KnownNetworks.Clear();
+        options.KnownIPNetworks.Clear();
         options.KnownProxies.Clear();
     });
 }
