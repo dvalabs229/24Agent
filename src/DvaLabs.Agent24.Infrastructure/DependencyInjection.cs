@@ -6,6 +6,7 @@ using DvaLabs.Agent24.Infrastructure.Inbox;
 using DvaLabs.Agent24.Infrastructure.Knowledge;
 using DvaLabs.Agent24.Infrastructure.Options;
 using DvaLabs.Agent24.Infrastructure.Persistence;
+using DvaLabs.Agent24.Infrastructure.Settings;
 using DvaLabs.Agent24.Infrastructure.Tenancy;
 using DvaLabs.Agent24.Infrastructure.Wuzapi;
 using Microsoft.EntityFrameworkCore;
@@ -56,6 +57,9 @@ public static class DependencyInjection
         // Connaissance de l'entreprise : catalogue (écrans) et lecteur de l'agent.
         services.AddScoped<ICatalogService, CatalogService>();
         services.AddScoped<IKnowledgeReader, KnowledgeReader>();
+
+        // Paramètres de l'entreprise (identité, ton, horaires, FAQ) : écrans de l'application.
+        services.AddScoped<ICompanySettingsService, CompanySettingsService>();
 
         // Prochains zips : clients LLM / embeddings.
         return services;

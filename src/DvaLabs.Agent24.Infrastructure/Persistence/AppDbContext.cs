@@ -29,6 +29,9 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRo
     public DbSet<Message> Messages => Set<Message>();
     public DbSet<CatalogItem> CatalogItems => Set<CatalogItem>();
     public DbSet<InboundEvent> InboundEvents => Set<InboundEvent>();
+    public DbSet<CompanyProfile> CompanyProfiles => Set<CompanyProfile>();
+    public DbSet<OpeningHours> OpeningHours => Set<OpeningHours>();
+    public DbSet<FaqEntry> FaqEntries => Set<FaqEntry>();
 
     /// <summary>Utilisé par les filtres de requête. Guid.Empty ne correspond à aucune ligne : sans tenant, on ne voit rien.</summary>
     private Guid CurrentTenantId => _tenantContext.TenantId ?? Guid.Empty;
@@ -97,6 +100,27 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRo
             e.Property(x => x.Price).HasPrecision(18, 2);
             e.Property(x => x.Currency).HasMaxLength(3).IsRequired();
             e.Property(x => x.SearchKey).HasMaxLength(CatalogItem.SearchKeyMaxLength).IsRequired();
+        });
+
+        builder.Entity<CompanyProfile>(e =>
+        {
+            e.Property(x => x.DisplayName).HasMaxLength(CompanyProfile.DisplayNameMaxLength);
+            e.Property(x => x.About).HasMaxLength(CompanyProfile.AboutMaxLength);
+            e.Property(x => x.Tone).HasMaxLength(CompanyProfile.ToneMaxLength);
+            e.Property(x => x.NeverPromise).HasMaxLength(CompanyProfile.NeverPromiseMaxLength);
+            e.Property(x => x.Delivery).HasMaxLength(CompanyProfile.DeliveryMaxLength);
+            e.Property(x => x.Payment).HasMaxLength(CompanyProfile.PaymentMaxLength);
+            e.Property(x => x.Policies).HasMaxLength(CompanyProfile.PoliciesMaxLength);
+            e.Property(x => x.Currency).HasMaxLength(3).IsRequired();
+            e.Property(x => x.TimeZoneId).HasMaxLength(CompanyProfile.TimeZoneIdMaxLength).IsRequired();
+            // Un seul profil par entreprise (remplace l'index simple sur TenantId).
+            e.HasIndex(x => x.TenantId).IsUnique();
+        });
+
+        builder.Entity<FaqEntry>(e =>
+        {
+            e.Property(x => x.Question).HasMaxLength(FaqEntry.QuestionMaxLength).IsRequired();
+            e.Property(x => x.Answer).HasMaxLength(FaqEntry.AnswerMaxLength).IsRequired();
         });
 
         // Filet de sécurité : toute entité héritant de TenantEntity reçoit automatiquement
