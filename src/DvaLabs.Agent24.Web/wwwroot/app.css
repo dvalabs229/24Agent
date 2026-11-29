@@ -15,8 +15,8 @@ html, body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto
 a { color:var(--accent); }
 
 /* Navigation */
-.tabs { display:flex; gap:4px; padding:0 8px; background:var(--bar); }
-.tabs a { color:var(--bar-fg); opacity:.7; text-decoration:none; padding:10px 14px; font-size:.9rem; border-bottom:2px solid transparent; }
+.tabs { display:flex; gap:4px; padding:0 8px; background:var(--bar); overflow-x:auto; }
+.tabs a { color:var(--bar-fg); opacity:.7; text-decoration:none; padding:10px 14px; font-size:.9rem; border-bottom:2px solid transparent; white-space:nowrap; }
 .tabs a.active { opacity:1; border-bottom-color:var(--accent); }
 
 /* Liste des conversations */
@@ -69,3 +69,21 @@ a { color:var(--accent); }
 .auth-form label.check { flex-direction:row; align-items:center; gap:8px; }
 .auth-form .hint { font-size:.8rem; opacity:.7; }
 .form-actions { display:flex; flex-wrap:wrap; gap:8px; }
+
+/* Paramètres */
+:root { --ok:#15803d; }
+@media (prefers-color-scheme: dark) { :root { --ok:#4ade80; } }
+.back { display:inline-block; margin-bottom:8px; font-size:.9rem; }
+.ok { color:var(--ok); font-size:.85rem; margin:0; }
+.btn.small { padding:6px 12px; font-size:.85rem; }
+.set-list { list-style:none; margin:0; padding:0; }
+.set-item { display:flex; justify-content:space-between; align-items:center; gap:12px; text-decoration:none; color:var(--fg); background:var(--card); border:1px solid var(--border); border-radius:12px; padding:14px; }
+.set-title { font-weight:600; }
+.set-sub { font-size:.8rem; opacity:.7; }
+.pill.filled { border-color:var(--ok); color:var(--ok); }
+.hours-day { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:12px 14px; margin-bottom:8px; display:flex; flex-direction:column; gap:8px; }
+.hours-day-head { display:flex; justify-content:space-between; align-items:center; gap:8px; font-weight:600; }
+.hours-range { display:flex; align-items:center; gap:8px; }
+.hours-range input { width:5.5rem; font:inherit; padding:8px 10px; border:1px solid var(--border); border-radius:8px; background:var(--bg); color:var(--fg); text-align:center; }
+.faq-q { font-weight:600; overflow-wrap:anywhere; }
+.faq-a { white-space:pre-wrap; overflow-wrap:anywhere; opacity:.85; }

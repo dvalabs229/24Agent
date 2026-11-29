@@ -18,7 +18,7 @@ builder.Services.AddCascadingAuthenticationState();
 builder.Services.AddHealthChecks();
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddAgent24Auth();
-builder.Services.AddSingleton<UiClock>();
+builder.Services.AddScoped<UiClock>(); // un par circuit : fuseau de l'entreprise (ADR-014)
 
 if (builder.Environment.IsDevelopment())
 {

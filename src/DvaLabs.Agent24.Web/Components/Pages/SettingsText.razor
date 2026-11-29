@@ -1,0 +1,142 @@
+@page "/settings/text/{Section}"
+@attribute [Authorize]
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inherits TenantAwareComponentBase
+@using DvaLabs.Agent24.Application.Abstractions
+@using DvaLabs.Agent24.Domain.Entities
+
+<PageTitle>@(spec?.Title ?? "Paramètres") - 24Agent</PageTitle>
+
+<a class="back" href="/settings">← Paramètres</a>
+
+@if (spec is null)
+{
+    <p><em>Cette page n'existe pas.</em></p>
+}
+else if (loading)
+{
+    <h1>@spec.Title</h1>
+    <p><em>Chargement…</em></p>
+}
+else
+{
+    <h1>@spec.Title</h1>
+
+    <form class="auth-form" @onsubmit="SaveAsync">
+        <label>@spec.Title
+            <textarea rows="8" @bind="text" maxlength="@spec.MaxLength" placeholder="@spec.Placeholder"></textarea>
+            <span class="hint">@spec.Hint</span>
+        </label>
+
+        @if (!string.IsNullOrEmpty(error))
+        {
+            <p class="error">@error</p>
+        }
+        @if (saved)
+        {
+            <p class="ok">Enregistré.</p>
+        }
+
+        <div class="form-actions">
+            <button type="submit" class="btn" disabled="@busy">Enregistrer</button>
+        </div>
+    </form>
+}
+
+@code {
+    [Parameter] public string? Section { get; set; }
+
+    // Livraison, paiement et politiques ont le même écran : un seul texte libre chacun.
+    private sealed record Spec(
+        string Title,
+        string Hint,
+        string Placeholder,
+        int MaxLength,
+        Func<CompanySettingsView, string?> Read,
+        Func<ICompanySettingsService, string?, Task> Save);
+
+    private Spec? spec;
+    private bool loading = true;
+    private bool busy;
+    private bool saved;
+    private string? error;
+    private string? text;
+
+    protected override async Task OnTenantReadyAsync()
+    {
+        spec = SpecFor(Section);
+        if (spec is null)
+        {
+            loading = false;
+            return;
+        }
+
+        try
+        {
+            var settings = await ScopedAsync<ICompanySettingsService, CompanySettingsView>(s => s.GetAsync());
+            text = spec.Read(settings);
+        }
+        catch (Exception)
+        {
+            error = "Impossible de charger les informations.";
+        }
+
+        loading = false;
+    }
+
+    private static Spec? SpecFor(string? section) => section?.ToLowerInvariant() switch
+    {
+        "delivery" => new Spec(
+            "Livraison",
+            "Zones desservies, délais habituels, frais de livraison, retrait sur place. Pas de prix de produits ici : l'agent les lit dans le catalogue.",
+            "Ex. Livraison à Cotonou et environs sous 48 h. Retrait possible à la boutique.",
+            CompanyProfile.DeliveryMaxLength,
+            v => v.Delivery,
+            (s, t) => s.SaveDeliveryAsync(t)),
+
+        "payment" => new Spec(
+            "Paiement",
+            "Moyens de paiement acceptés (Mobile Money, espèces, virement...), acompte éventuel, moment du paiement.",
+            "Ex. Paiement par MTN MoMo ou en espèces à la livraison.",
+            CompanyProfile.PaymentMaxLength,
+            v => v.Payment,
+            (s, t) => s.SavePaymentAsync(t)),
+
+        "policies" => new Spec(
+            "Politiques",
+            "Retours, échanges, remboursements, garanties, annulation. Écrivez ce que vous acceptez vraiment : l'agent s'y tient.",
+            "Ex. Échange possible sous 7 jours si l'article n'a pas été porté.",
+            CompanyProfile.PoliciesMaxLength,
+            v => v.Policies,
+            (s, t) => s.SavePoliciesAsync(t)),
+
+        _ => null,
+    };
+
+    private async Task SaveAsync()
+    {
+        if (busy || spec is null) return;
+
+        var current = spec;
+        busy = true;
+        error = null;
+        saved = false;
+        try
+        {
+            await ScopedActionAsync<ICompanySettingsService>(s => current.Save(s, text));
+            saved = true;
+        }
+        catch (ArgumentException ex)
+        {
+            error = ex.Message;
+        }
+        catch (Exception)
+        {
+            error = "L'enregistrement a échoué. Réessayez dans un instant.";
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+}

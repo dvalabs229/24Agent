@@ -1,5 +1,6 @@
 using DvaLabs.Agent24.Application.Abstractions;
 using DvaLabs.Agent24.Infrastructure.Tenancy;
+using DvaLabs.Agent24.Web.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.Extensions.DependencyInjection;
@@ -15,6 +16,7 @@ public abstract class TenantAwareComponentBase : ComponentBase
     [Inject] protected AuthenticationStateProvider AuthState { get; set; } = default!;
     [Inject] protected TenantContext Tenant { get; set; } = default!;
     [Inject] protected IServiceScopeFactory Scopes { get; set; } = default!;
+    [Inject] protected UiClock Clock { get; set; } = default!;
 
     protected override async Task OnInitializedAsync()
     {
@@ -22,7 +24,24 @@ public abstract class TenantAwareComponentBase : ComponentBase
         if (Guid.TryParse(state.User.FindFirst(TenantClaimTypes.TenantId)?.Value, out var tenantId))
             Tenant.Set(tenantId);
 
+        // Le fuseau de l'entreprise est lu une fois par circuit : les heures s'affichent dans ce fuseau dès la première page.
+        if (Tenant.TenantId is not null && !Clock.IsLoaded)
+            await LoadClockAsync();
+
         await OnTenantReadyAsync();
+    }
+
+    private async Task LoadClockAsync()
+    {
+        try
+        {
+            var settings = await ScopedAsync<ICompanySettingsService, CompanySettingsView>(s => s.GetAsync());
+            Clock.Use(settings.TimeZoneId);
+        }
+        catch (Exception)
+        {
+            // Fuseau par défaut en attendant : la page ne doit pas tomber pour une heure mal affichée. Réessayé à la page suivante.
+        }
     }
 
     /// <summary>Appelé une fois le tenant fixé. Sans tenant, les requêtes ne renvoient rien (voir AppDbContext).</summary>
@@ -43,6 +62,14 @@ public abstract class TenantAwareComponentBase : ComponentBase
             scope.ServiceProvider.GetRequiredService<TenantContext>().Set(tenantId);
         return await work(scope.ServiceProvider.GetRequiredService<TService>());
     }
+
+    /// <summary>Même principe que <see cref="ScopedAsync{TService, T}"/> pour une action sans résultat.</summary>
+    protected Task ScopedActionAsync<TService>(Func<TService, Task> work) where TService : notnull =>
+        ScopedAsync<TService, bool>(async service =>
+        {
+            await work(service);
+            return true;
+        });
 
     protected Task InboxActionAsync(Func<IInboxService, Task> work) =>
         InboxAsync(async inbox =>

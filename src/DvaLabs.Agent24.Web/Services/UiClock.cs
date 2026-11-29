@@ -1,35 +1,27 @@
-using System.Globalization;
+using DvaLabs.Agent24.Application.Common;
+using DvaLabs.Agent24.Domain.Common;
 
 namespace DvaLabs.Agent24.Web.Services;
 
 /// <summary>
-/// Affiche les dates dans le fuseau configuré (Ui:TimeZone), pas celui du serveur.
-/// Plus tard : fuseau par tenant ou détecté dans le navigateur.
+/// Affiche les dates dans le fuseau de l'entreprise, pas celui du serveur (ADR-014). Un exemplaire par circuit Blazor
+/// (service « scoped ») : le fuseau est lu une fois par <c>TenantAwareComponentBase</c> à la première page,
+/// puis mis à jour par l'écran Paramètres quand l'entreprise le change. Avant le chargement, le fuseau par défaut s'applique.
 /// </summary>
-public sealed class UiClock(IConfiguration configuration)
+public sealed class UiClock
 {
-    private readonly TimeZoneInfo _zone = Resolve(configuration["Ui:TimeZone"]);
+    private TimeZoneInfo _zone = CompanyTimeZones.Resolve(null);
+
+    /// <summary>Vrai une fois le fuseau de l'entreprise connu ; sinon le chargement est retenté à la page suivante.</summary>
+    public bool IsLoaded { get; private set; }
+
+    /// <summary>Applique le fuseau de l'entreprise (identifiant de <see cref="CompanyTimeZones"/>).</summary>
+    public void Use(string? timeZoneId)
+    {
+        _zone = CompanyTimeZones.Resolve(timeZoneId);
+        IsLoaded = true;
+    }
 
     /// <summary>« 14:05 » pour aujourd'hui, « 28/11 14:05 » sinon.</summary>
-    public string Format(DateTimeOffset value)
-    {
-        var local = TimeZoneInfo.ConvertTime(value, _zone);
-        var today = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, _zone).Date;
-        return local.Date == today
-            ? local.ToString("HH:mm", CultureInfo.InvariantCulture)
-            : local.ToString("dd/MM HH:mm", CultureInfo.InvariantCulture);
-    }
-
-    private static TimeZoneInfo Resolve(string? id)
-    {
-        if (string.IsNullOrWhiteSpace(id)) return TimeZoneInfo.Utc;
-        try
-        {
-            return TimeZoneInfo.FindSystemTimeZoneById(id);
-        }
-        catch (Exception ex) when (ex is TimeZoneNotFoundException or InvalidTimeZoneException)
-        {
-            return TimeZoneInfo.Utc;
-        }
-    }
+    public string Format(DateTimeOffset value) => LocalTimeFormat.Format(value, _zone, DateTimeOffset.UtcNow);
 }

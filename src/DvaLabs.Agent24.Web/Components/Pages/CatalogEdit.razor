@@ -131,6 +131,19 @@ else
                 isAvailable = item.IsAvailable;
             }
         }
+        else
+        {
+            // Nouvel article : la devise par défaut est celle de l'entreprise (Paramètres > Entreprise).
+            try
+            {
+                var settings = await ScopedAsync<ICompanySettingsService, CompanySettingsView>(s => s.GetAsync());
+                currency = settings.Currency;
+            }
+            catch (Exception)
+            {
+                // On garde la devise par défaut du domaine : la saisie reste possible.
+            }
+        }
 
         loading = false;
     }

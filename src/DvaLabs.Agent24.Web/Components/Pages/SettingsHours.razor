@@ -1,0 +1,198 @@
+@page "/settings/hours"
+@attribute [Authorize]
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inherits TenantAwareComponentBase
+@using DvaLabs.Agent24.Application.Abstractions
+@using DvaLabs.Agent24.Application.Common
+@using DvaLabs.Agent24.Domain.Common
+
+<PageTitle>Horaires - 24Agent</PageTitle>
+
+<a class="back" href="/settings">← Paramètres</a>
+<h1>Horaires</h1>
+
+@if (loading)
+{
+    <p><em>Chargement…</em></p>
+}
+else
+{
+    <p class="muted">
+        Heures locales : @zoneLabel (modifiable dans « Entreprise »). Un jour sans plage est un jour fermé.
+        Pour ouvrir après minuit, ajoutez le lendemain une plage qui commence à 00:00. Format : 08:00, 8h30 ou 24:00.
+    </p>
+
+    <form @onsubmit="SaveAsync">
+        @foreach (var day in days)
+        {
+            <div class="hours-day" @key="day.Day">
+                <div class="hours-day-head">
+                    <span>@OpeningSchedule.DayName(day.Day)</span>
+                    @if (day.Ranges.Count == 0)
+                    {
+                        <span class="muted">Fermé</span>
+                    }
+                </div>
+
+                @foreach (var range in day.Ranges)
+                {
+                    <div class="hours-range" @key="range">
+                        <input type="text" maxlength="6" placeholder="08:00" autocomplete="off"
+                               aria-label="Ouverture, @OpeningSchedule.DayName(day.Day)" @bind="range.Start" />
+                        <span>à</span>
+                        <input type="text" maxlength="6" placeholder="18:00" autocomplete="off"
+                               aria-label="Fermeture, @OpeningSchedule.DayName(day.Day)" @bind="range.End" />
+                        <button type="button" class="btn secondary small" aria-label="Retirer cette plage"
+                                @onclick="() => RemoveRange(day, range)">✕</button>
+                    </div>
+                }
+
+                @if (day.Ranges.Count < OpeningSchedule.MaxRangesPerDay)
+                {
+                    <div>
+                        <button type="button" class="btn secondary small" @onclick="() => AddRange(day)">Ajouter une plage</button>
+                    </div>
+                }
+            </div>
+        }
+
+        @if (days.All(d => d.Ranges.Count == 0))
+        {
+            <p class="muted">Aucune plage : l'agent ne saura pas dire si vous êtes ouvert ou fermé, et ne l'affirmera pas.</p>
+        }
+
+        @if (!string.IsNullOrEmpty(error))
+        {
+            <p class="error">@error</p>
+        }
+        @if (saved)
+        {
+            <p class="ok">Enregistré.</p>
+        }
+
+        <div class="form-actions">
+            <button type="submit" class="btn" disabled="@busy">Enregistrer</button>
+            <button type="button" class="btn secondary" disabled="@busy" @onclick="CopyMonday">Appliquer le lundi à mardi–vendredi</button>
+        </div>
+    </form>
+}
+
+@code {
+    private sealed class RangeRow
+    {
+        public string? Start { get; set; }
+        public string? End { get; set; }
+    }
+
+    private sealed class DayRow(DayOfWeek day)
+    {
+        public DayOfWeek Day { get; } = day;
+        public List<RangeRow> Ranges { get; } = [];
+    }
+
+    private readonly List<DayRow> days = OpeningSchedule.MondayFirst().Select(d => new DayRow(d)).ToList();
+
+    private bool loading = true;
+    private bool busy;
+    private bool saved;
+    private string? error;
+    private string zoneLabel = string.Empty;
+
+    protected override async Task OnTenantReadyAsync()
+    {
+        try
+        {
+            var settings = await ScopedAsync<ICompanySettingsService, CompanySettingsView>(s => s.GetAsync());
+            zoneLabel = CompanyTimeZones.All.FirstOrDefault(z => z.Id == settings.TimeZoneId)?.Label ?? settings.TimeZoneId;
+            await LoadHoursAsync();
+        }
+        catch (Exception)
+        {
+            error = "Impossible de charger les horaires.";
+        }
+
+        loading = false;
+    }
+
+    // Recharge les plages enregistrées (triées, sans lignes vides) : l'écran montre toujours ce qui est en base.
+    private async Task LoadHoursAsync()
+    {
+        var stored = await ScopedAsync<ICompanySettingsService, IReadOnlyList<OpeningRange>>(s => s.GetOpeningHoursAsync());
+        foreach (var day in days)
+        {
+            day.Ranges.Clear();
+            day.Ranges.AddRange(stored
+                .Where(r => r.Day == day.Day)
+                .Select(r => new RangeRow
+                {
+                    Start = TimeOfDayText.Format(r.StartMinute),
+                    End = TimeOfDayText.Format(r.EndMinute)
+                }));
+        }
+    }
+
+    private void AddRange(DayRow day)
+    {
+        // La première plage d'un jour est préremplie (cas courant) ; les suivantes restent vides, une ligne vide est ignorée.
+        day.Ranges.Add(day.Ranges.Count == 0
+            ? new RangeRow { Start = "08:00", End = "18:00" }
+            : new RangeRow());
+        saved = false;
+    }
+
+    private void RemoveRange(DayRow day, RangeRow range)
+    {
+        day.Ranges.Remove(range);
+        saved = false;
+    }
+
+    private void CopyMonday()
+    {
+        var monday = days.First(d => d.Day == DayOfWeek.Monday);
+        foreach (var day in days.Where(d => d.Day is >= DayOfWeek.Tuesday and <= DayOfWeek.Friday))
+        {
+            day.Ranges.Clear();
+            day.Ranges.AddRange(monday.Ranges.Select(r => new RangeRow { Start = r.Start, End = r.End }));
+        }
+
+        saved = false;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (busy) return;
+
+        busy = true;
+        error = null;
+        saved = false;
+        try
+        {
+            var ranges = new List<OpeningRange>();
+            foreach (var day in days)
+            {
+                foreach (var row in day.Ranges)
+                {
+                    if (OpeningRangeInput.Parse(day.Day, row.Start, row.End) is { } range)
+                        ranges.Add(range);
+                }
+            }
+
+            // La semaine entière est enregistrée, ou rien : une plage invalide ne change rien (le domaine le vérifie).
+            await ScopedActionAsync<ICompanySettingsService>(s => s.SaveOpeningHoursAsync(ranges));
+            await LoadHoursAsync();
+            saved = true;
+        }
+        catch (ArgumentException ex)
+        {
+            error = ex.Message;
+        }
+        catch (Exception)
+        {
+            error = "L'enregistrement a échoué. Réessayez dans un instant.";
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+}

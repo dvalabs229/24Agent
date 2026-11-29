@@ -1,0 +1,224 @@
+@page "/settings/faq"
+@attribute [Authorize]
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inherits TenantAwareComponentBase
+@using DvaLabs.Agent24.Application.Abstractions
+@using DvaLabs.Agent24.Domain.Entities
+
+<PageTitle>Questions fréquentes - 24Agent</PageTitle>
+
+<a class="back" href="/settings">← Paramètres</a>
+<h1>Questions fréquentes</h1>
+<p class="muted">Les questions que vos clients posent souvent, avec votre réponse. N'y écrivez ni prix ni stock : l'agent les lit dans le catalogue, toujours à jour.</p>
+
+@if (!string.IsNullOrEmpty(error))
+{
+    <p class="error">@error</p>
+}
+
+@if (loading)
+{
+    <p><em>Chargement…</em></p>
+}
+else
+{
+    @if (entries.Count == 0)
+    {
+        <p><em>Aucune question pour le moment.</em></p>
+    }
+    else
+    {
+        <ul class="cat-list">
+            @for (var i = 0; i < entries.Count; i++)
+            {
+                var entry = entries[i];
+                var index = i;
+                <li @key="entry.Id" class="cat-item">
+                    @if (editingId == entry.Id)
+                    {
+                        <form class="auth-form" @onsubmit="SaveEditAsync">
+                            <label>Question
+                                <input @bind="editQuestion" maxlength="@FaqEntry.QuestionMaxLength" />
+                            </label>
+                            <label>Réponse
+                                <textarea rows="5" @bind="editAnswer" maxlength="@FaqEntry.AnswerMaxLength"></textarea>
+                            </label>
+                            <div class="form-actions">
+                                <button type="submit" class="btn" disabled="@busy">Enregistrer</button>
+                                <button type="button" class="btn secondary" disabled="@busy" @onclick="CancelEdit">Annuler</button>
+                            </div>
+                        </form>
+                    }
+                    else
+                    {
+                        <div class="faq-q">@entry.Question</div>
+                        <div class="faq-a">@entry.Answer</div>
+                        <div class="cat-actions">
+                            <button type="button" class="btn secondary" aria-label="Monter" disabled="@(busy || index == 0)"
+                                    @onclick="() => MoveAsync(entry, true)">↑</button>
+                            <button type="button" class="btn secondary" aria-label="Descendre" disabled="@(busy || index == entries.Count - 1)"
+                                    @onclick="() => MoveAsync(entry, false)">↓</button>
+                            <button type="button" class="btn secondary" disabled="@busy" @onclick="() => StartEdit(entry)">Modifier</button>
+                            @if (confirmDeleteId == entry.Id)
+                            {
+                                <button type="button" class="btn danger" disabled="@busy" @onclick="() => DeleteAsync(entry)">Confirmer</button>
+                                <button type="button" class="btn secondary" disabled="@busy" @onclick="() => confirmDeleteId = null">Annuler</button>
+                            }
+                            else
+                            {
+                                <button type="button" class="btn danger" disabled="@busy" @onclick="() => confirmDeleteId = entry.Id">Supprimer</button>
+                            }
+                        </div>
+                    }
+                </li>
+            }
+        </ul>
+    }
+
+    @if (entries.Count < FaqEntry.MaxPerTenant)
+    {
+        <h2>Ajouter une question</h2>
+        <form class="auth-form" @onsubmit="AddAsync">
+            <label>Question
+                <input @bind="newQuestion" maxlength="@FaqEntry.QuestionMaxLength" placeholder="Ex. Faites-vous des livraisons le dimanche ?" />
+            </label>
+            <label>Réponse
+                <textarea rows="4" @bind="newAnswer" maxlength="@FaqEntry.AnswerMaxLength"
+                          placeholder="Votre réponse, telle que l'agent doit la donner."></textarea>
+            </label>
+            <div class="form-actions">
+                <button type="submit" class="btn" disabled="@busy">Ajouter</button>
+            </div>
+        </form>
+    }
+    else
+    {
+        <p class="muted">Vous avez atteint la limite de @FaqEntry.MaxPerTenant questions. Supprimez-en une pour en ajouter.</p>
+    }
+}
+
+@code {
+    private List<FaqEntryView> entries = [];
+    private bool loading = true;
+    private bool busy;
+    private string? error;
+
+    private string newQuestion = string.Empty;
+    private string newAnswer = string.Empty;
+
+    private Guid? editingId;
+    private string editQuestion = string.Empty;
+    private string editAnswer = string.Empty;
+    private Guid? confirmDeleteId;
+
+    protected override async Task OnTenantReadyAsync()
+    {
+        try
+        {
+            await ReloadAsync();
+        }
+        catch (Exception)
+        {
+            error = "Impossible de charger les questions.";
+        }
+
+        loading = false;
+    }
+
+    private async Task ReloadAsync()
+    {
+        var list = await ScopedAsync<ICompanySettingsService, IReadOnlyList<FaqEntryView>>(s => s.ListFaqAsync());
+        entries = list.ToList();
+    }
+
+    private async Task AddAsync()
+    {
+        await RunAsync(async () =>
+        {
+            await ScopedActionAsync<ICompanySettingsService>(s => s.AddFaqAsync(newQuestion, newAnswer));
+            newQuestion = string.Empty;
+            newAnswer = string.Empty;
+            await ReloadAsync();
+        }, "L'ajout a échoué. Réessayez dans un instant.");
+    }
+
+    private void StartEdit(FaqEntryView entry)
+    {
+        editingId = entry.Id;
+        editQuestion = entry.Question;
+        editAnswer = entry.Answer;
+        confirmDeleteId = null;
+        error = null;
+    }
+
+    private void CancelEdit()
+    {
+        editingId = null;
+        error = null;
+    }
+
+    private async Task SaveEditAsync()
+    {
+        if (editingId is not { } id) return;
+
+        await RunAsync(async () =>
+        {
+            var updated = await ScopedAsync<ICompanySettingsService, FaqEntryView?>(s => s.UpdateFaqAsync(id, editQuestion, editAnswer));
+            if (updated is null)
+                error = "Cette question n'existe plus.";
+
+            editingId = null;
+            await ReloadAsync();
+        }, "L'enregistrement a échoué. Réessayez dans un instant.");
+    }
+
+    private async Task MoveAsync(FaqEntryView entry, bool up)
+    {
+        await RunAsync(async () =>
+        {
+            var found = await ScopedAsync<ICompanySettingsService, bool>(s => s.MoveFaqAsync(entry.Id, up));
+            if (!found)
+                error = "Cette question n'existe plus.";
+
+            await ReloadAsync();
+        }, "Le déplacement a échoué. Réessayez dans un instant.");
+    }
+
+    private async Task DeleteAsync(FaqEntryView entry)
+    {
+        await RunAsync(async () =>
+        {
+            var found = await ScopedAsync<ICompanySettingsService, bool>(s => s.DeleteFaqAsync(entry.Id));
+            if (!found)
+                error = "Cette question n'existe plus.";
+
+            confirmDeleteId = null;
+            await ReloadAsync();
+        }, "La suppression a échoué. Réessayez dans un instant.");
+    }
+
+    // Une action à la fois ; une saisie refusée par le domaine (ArgumentException) s'affiche telle quelle à l'écran.
+    private async Task RunAsync(Func<Task> work, string failureMessage)
+    {
+        if (busy) return;
+
+        busy = true;
+        error = null;
+        try
+        {
+            await work();
+        }
+        catch (ArgumentException ex)
+        {
+            error = ex.Message;
+        }
+        catch (Exception)
+        {
+            error = failureMessage;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+}

@@ -10,14 +10,14 @@ Toutes les entités sauf `Tenant` héritent de `TenantEntity` (`TenantId` obliga
 | **Conversation** | Fil d'échanges avec un contact | Mode (Agent/Human/Paused), NeedsAttention, AttentionReason, LastMessageAt |
 | **Message** | Un message du fil | Direction, Sender (Customer/Agent/Human/System), Text, ExternalMessageId, Status |
 | **CatalogItem** | Produit ou service de l'entreprise (étape 4a) | Name, Kind, Category, Description, Price, Currency, IsAvailable, StockQuantity, IsArchived, SearchKey |
+| **CompanyProfile** | Paramètres de l'entreprise, une ligne par tenant (étape 4b) | DisplayName, About, Tone, NeverPromise, Delivery, Payment, Policies, Currency, TimeZoneId |
+| **OpeningHours** | Une plage d'ouverture (étape 4b) | Day, OpensAtMinute, ClosesAtMinute |
+| **FaqEntry** | Une question fréquente et sa réponse (étape 4b) | Question, Answer, SortOrder |
 | **InboundEvent** | Événement reçu d'un canal, enregistré avant traitement (outbox) | ChannelId, EventType, ExternalMessageId, Payload (message normalisé), ReceivedAt, ProcessedAt |
 
 ## Ajouts prévus (étapes suivantes)
 
 - **User / rôles** (ASP.NET Core Identity) rattachés à un tenant.
-- **CompanyProfile** (étape 4b) : une ligne par entreprise. Nom affiché, à propos, ton de l'agent, devise, fuseau horaire, livraison, paiement, politiques, règles « ne jamais promettre ».
-- **OpeningHours** (étape 4b) : plages d'ouverture par jour de la semaine (plusieurs plages possibles par jour).
-- **FaqEntry** (étape 4b) : question, réponse, ordre.
 - **UnansweredQuestion** (étape 5) : question à laquelle l'agent n'a pas su répondre, rattachée à la conversation, pour que l'entreprise complète ses informations.
 - *Abandonné pour le MVP* : `KnowledgeChunk` et les embeddings (ADR-005 amendée).
 - **LlmUsage** : tokens entrée/sortie/cache par message et par tenant.
@@ -43,3 +43,12 @@ Toutes les entités sauf `Tenant` héritent de `TenantEntity` (`TenantId` obliga
 - **Archivage, pas de suppression** : `IsArchived` retire l'article du catalogue et de l'agent, la ligne reste pour les futurs devis et commandes.
 - **`InStock`** n'est pas stocké : il est calculé (disponible, non archivé, stock non épuisé s'il est suivi).
 - **`SearchKey`** : texte de recherche normalisé (nom, catégorie, description ; minuscules, sans accents), dérivé et tenu à jour par l'entité seule.
+
+## Mise à jour (étape 4b)
+
+- **CompanyProfile** : une ligne par entreprise (index unique sur `TenantId`), créée à la première sauvegarde. Sans ligne, la lecture renvoie les valeurs par défaut (devise `XOF`, fuseau `Africa/Lagos`) ; le nom affiché y est pré-rempli avec le nom du compte, sans rien enregistrer. Textes à longueur bornée par champ (le coût en tokens à la lecture est borné).
+- **OpeningHours** : une ligne = une plage, en minutes depuis minuit (0 à 1440, `24:00` = fin de journée), dans le fuseau de l'entreprise. Quatre plages au maximum par jour, ni chevauchement ni plage qui passe minuit (deux plages : 18:00–24:00 puis 00:00–02:00). Un jour sans plage = fermé ; aucune plage du tout = **inconnu**, pas fermé.
+- **FaqEntry** : 50 questions au maximum par entreprise, ordre numéroté de 0 à n-1 (renuméroté à chaque déplacement). Jamais de prix ni de stock dans une réponse (ADR-012).
+- **Fuseau** : choisi dans une liste courte (`CompanyTimeZones`, identifiants IANA), validée côté serveur.
+- Les trois tables héritent de `TenantEntity` : filtre de tenant automatique, isolation testée.
+

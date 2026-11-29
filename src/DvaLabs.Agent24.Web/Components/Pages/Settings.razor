@@ -1,0 +1,75 @@
+@page "/settings"
+@attribute [Authorize]
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inherits TenantAwareComponentBase
+@using DvaLabs.Agent24.Application.Abstractions
+
+<PageTitle>Paramètres - 24Agent</PageTitle>
+
+<h1>Paramètres</h1>
+<p class="muted">Ce que l'agent sait de votre entreprise, avec votre catalogue. Une section « À remplir », c'est un sujet sur lequel il n'a rien à dire à vos clients.</p>
+
+@if (!string.IsNullOrEmpty(error))
+{
+    <p class="error">@error</p>
+}
+
+@if (loading)
+{
+    <p><em>Chargement…</em></p>
+}
+else
+{
+    <ul class="cat-list">
+        @foreach (var entry in Entries)
+        {
+            var filled = IsFilled(entry);
+            <li>
+                <a class="set-item" href="@entry.Href">
+                    <span>
+                        <span class="set-title">@entry.Title</span><br />
+                        <span class="set-sub">@entry.Subtitle</span>
+                    </span>
+                    <span class="pill @(filled ? "filled" : "")">@(filled ? "Rempli" : "À remplir")</span>
+                </a>
+            </li>
+        }
+    </ul>
+}
+
+@code {
+    private sealed record Entry(string Title, string Subtitle, string Href, KnowledgeSection[] Sections);
+
+    private static readonly Entry[] Entries =
+    [
+        new("Entreprise", "Nom affiché, présentation, devise, fuseau horaire", "/settings/company", [KnowledgeSection.About]),
+        new("Ton et règles", "Comment l'agent s'exprime, ce qu'il ne doit jamais promettre", "/settings/tone", [KnowledgeSection.Tone, KnowledgeSection.Rules]),
+        new("Livraison", "Zones, délais, frais, retrait", "/settings/text/delivery", [KnowledgeSection.Delivery]),
+        new("Paiement", "Moyens de paiement acceptés, acompte", "/settings/text/payment", [KnowledgeSection.Payment]),
+        new("Politiques", "Retours, échanges, remboursements, garanties", "/settings/text/policies", [KnowledgeSection.Policies]),
+        new("Horaires", "Jours et heures d'ouverture", "/settings/hours", [KnowledgeSection.Hours]),
+        new("Questions fréquentes", "Les questions de vos clients et vos réponses", "/settings/faq", [KnowledgeSection.Faq]),
+    ];
+
+    private IReadOnlyList<SectionSummary> summaries = [];
+    private bool loading = true;
+    private string? error;
+
+    protected override async Task OnTenantReadyAsync()
+    {
+        try
+        {
+            summaries = await ScopedAsync<IKnowledgeReader, IReadOnlyList<SectionSummary>>(r => r.ListSectionsAsync());
+        }
+        catch (Exception)
+        {
+            error = "Impossible de charger les paramètres.";
+        }
+
+        loading = false;
+    }
+
+    // Une page qui regroupe plusieurs sections (Ton et règles) est « Rempli » dès qu'une des deux l'est.
+    private bool IsFilled(Entry entry) =>
+        summaries.Any(s => s.HasContent && entry.Sections.Contains(s.Section));
+}
