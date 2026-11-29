@@ -115,6 +115,10 @@ namespace DvaLabs.Agent24.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("LastMessageAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("LastMessagePreview")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.Property<int>("Mode")
                         .HasColumnType("integer");
 
@@ -123,6 +127,9 @@ namespace DvaLabs.Agent24.Infrastructure.Persistence.Migrations
 
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid");
+
+                    b.Property<int>("UnreadCount")
+                        .HasColumnType("integer");
 
                     b.HasKey("Id");
 
@@ -142,6 +149,9 @@ namespace DvaLabs.Agent24.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer");
+
                     b.Property<Guid>("ChannelId")
                         .HasColumnType("uuid");
 
@@ -157,6 +167,10 @@ namespace DvaLabs.Agent24.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
 
                     b.Property<string>("Payload")
                         .IsRequired()
@@ -252,6 +266,9 @@ namespace DvaLabs.Agent24.Infrastructure.Persistence.Migrations
                     b.HasIndex("TenantId");
 
                     b.HasIndex("ConversationId", "CreatedAt");
+
+                    b.HasIndex("ConversationId", "ExternalMessageId")
+                        .IsUnique();
 
                     b.ToTable("Messages");
                 });
