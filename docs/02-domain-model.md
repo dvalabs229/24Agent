@@ -10,12 +10,12 @@ Toutes les entités sauf `Tenant` héritent de `TenantEntity` (`TenantId` obliga
 | **Conversation** | Fil d'échanges avec un contact | Mode (Agent/Human/Paused), NeedsAttention, AttentionReason, LastMessageAt |
 | **Message** | Un message du fil | Direction, Sender (Customer/Agent/Human/System), Text, ExternalMessageId, Status |
 | **KnowledgeItem** | Entrée de base de connaissance | Title, Content, IsActive |
+| **InboundEvent** | Événement reçu d'un canal, enregistré avant traitement (outbox) | ChannelId, EventType, ExternalMessageId, Payload (message normalisé), ReceivedAt, ProcessedAt |
 
 ## Ajouts prévus (étapes suivantes)
 
 - **User / rôles** (ASP.NET Core Identity) rattachés à un tenant.
 - **KnowledgeChunk** : morceau d'un KnowledgeItem, `Embedding` (pgvector), `EmbeddingModel`, `EmbeddingDimensions`.
-- **InboundEvent / Outbox** : événements webhook bruts, déduplication, état de traitement.
 - **LlmUsage** : tokens entrée/sortie/cache par message et par tenant.
 - **ActivityLog** : journal d'audit (qui a pris la main, qui a modifié la base de connaissance).
 
@@ -25,3 +25,4 @@ Toutes les entités sauf `Tenant` héritent de `TenantEntity` (`TenantId` obliga
 - Un message du responsable ⇒ `TakeOver()` ; reprise de l'agent par action explicite.
 - `Message.ExternalMessageId` est unique par canal : sert à ignorer les doublons de webhook.
 - `Contact` est unique par (`ChannelId`, `ExternalId`).
+- `InboundEvent` est unique par (`ChannelId`, `ExternalMessageId`) ; `ProcessedAt` nul = à traiter par le worker (étape 3 : création de Contact / Conversation / Message).

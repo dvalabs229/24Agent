@@ -27,9 +27,9 @@ Dépendances : `Web → Infrastructure → Application → Domain`.
 ## Flux d'un message entrant
 
 ```
-Wuzapi ──webhook──▶ API (/webhooks/wuzapi)
-                      │ 1. vérifie l'origine (secret partagé)
-                      │ 2. enregistre l'événement brut (idempotent sur ExternalMessageId)
+Wuzapi ──webhook──▶ API (/webhooks/wuzapi/{channelId})
+                      │ 1. vérifie la signature HMAC de l'instance (x-hmac-signature)
+                      │ 2. enregistre l'événement normalisé (InboundEvent, idempotent sur ExternalMessageId)
                       │ 3. répond 200 immédiatement
                       ▼
                Outbox (table Postgres)
@@ -55,7 +55,7 @@ Wuzapi ──webhook──▶ API (/webhooks/wuzapi)
 
 ## Canal WhatsApp (Wuzapi)
 
-- Wuzapi tourne en conteneur annexe ; une session par canal.
+- Wuzapi tourne en conteneur annexe ; une instance (session) par canal, token et clé HMAC dérivés d'un secret maître (voir ADR-010).
 - `WuzapiChannelConnector : IChannelConnector` est le seul code qui connaît Wuzapi.
 - Garde-fous : réponses aux messages entrants uniquement, plafond d'envois/minute, petit délai de « frappe », numéro dédié conseillé.
 - Passage prévu à l'API Cloud officielle : second connecteur, aucun impact ailleurs.
