@@ -27,7 +27,7 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRo
     public DbSet<Contact> Contacts => Set<Contact>();
     public DbSet<Conversation> Conversations => Set<Conversation>();
     public DbSet<Message> Messages => Set<Message>();
-    public DbSet<KnowledgeItem> KnowledgeItems => Set<KnowledgeItem>();
+    public DbSet<CatalogItem> CatalogItems => Set<CatalogItem>();
     public DbSet<InboundEvent> InboundEvents => Set<InboundEvent>();
 
     /// <summary>Utilisé par les filtres de requête. Guid.Empty ne correspond à aucune ligne : sans tenant, on ne voit rien.</summary>
@@ -89,10 +89,14 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRo
             e.HasIndex(x => x.ProcessedAt);
         });
 
-        builder.Entity<KnowledgeItem>(e =>
+        builder.Entity<CatalogItem>(e =>
         {
-            e.Property(x => x.Title).HasMaxLength(300).IsRequired();
-            e.Property(x => x.Content).IsRequired();
+            e.Property(x => x.Name).HasMaxLength(CatalogItem.NameMaxLength).IsRequired();
+            e.Property(x => x.Category).HasMaxLength(CatalogItem.CategoryMaxLength);
+            e.Property(x => x.Description).HasMaxLength(CatalogItem.DescriptionMaxLength);
+            e.Property(x => x.Price).HasPrecision(18, 2);
+            e.Property(x => x.Currency).HasMaxLength(3).IsRequired();
+            e.Property(x => x.SearchKey).HasMaxLength(CatalogItem.SearchKeyMaxLength).IsRequired();
         });
 
         // Filet de sécurité : toute entité héritant de TenantEntity reçoit automatiquement

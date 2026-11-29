@@ -1,0 +1,205 @@
+@page "/catalog/new"
+@page "/catalog/{Id:guid}"
+@attribute [Authorize]
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inherits TenantAwareComponentBase
+@using DvaLabs.Agent24.Application.Abstractions
+@using DvaLabs.Agent24.Domain
+@using DvaLabs.Agent24.Domain.Entities
+@inject NavigationManager Navigation
+
+<PageTitle>@(IsNew ? "Nouvel article" : "Modifier l'article") - 24Agent</PageTitle>
+
+<h1>@(IsNew ? "Nouvel article" : "Modifier l'article")</h1>
+
+@if (loading)
+{
+    <p><em>Chargement…</em></p>
+}
+else if (notFound)
+{
+    <p><em>Cet article n'existe pas ou n'existe plus.</em></p>
+    <a class="btn secondary" href="/catalog">Retour au catalogue</a>
+}
+else
+{
+    <form class="auth-form" @onsubmit="SaveAsync">
+        <label>Nom
+            <input @bind="name" @bind:event="oninput" maxlength="@CatalogItem.NameMaxLength" placeholder="Ex. Nike Air noire, 42" />
+        </label>
+
+        <label>Type
+            <select @bind="kind">
+                <option value="@CatalogItemKind.Product">Produit</option>
+                <option value="@CatalogItemKind.Service">Service</option>
+            </select>
+        </label>
+
+        <label>Catégorie (facultatif)
+            <input @bind="category" maxlength="@CatalogItem.CategoryMaxLength" placeholder="Ex. Chaussures" />
+        </label>
+
+        <label>Description (facultatif)
+            <textarea rows="4" @bind="description" maxlength="@CatalogItem.DescriptionMaxLength"
+                      placeholder="Ce que le client doit savoir : matière, taille, durée, conditions..."></textarea>
+            <span class="hint">N'écrivez pas le prix ni le stock ici : l'agent les lit dans les champs ci-dessous, toujours à jour.</span>
+        </label>
+
+        <label>Prix
+            <input type="number" inputmode="decimal" min="0" step="any" @bind="price" />
+        </label>
+
+        <label>Devise
+            <input @bind="currency" maxlength="3" autocapitalize="characters" />
+        </label>
+
+        <label>Stock (facultatif)
+            <input type="number" inputmode="numeric" min="0" step="1" @bind="stock" />
+            <span class="hint">Laissez vide si vous ne suivez pas le stock (un service, par exemple).</span>
+        </label>
+
+        <label class="check">
+            <input type="checkbox" @bind="isAvailable" /> Disponible à la vente
+        </label>
+
+        @if (!string.IsNullOrEmpty(error))
+        {
+            <p class="error">@error</p>
+        }
+
+        <div class="form-actions">
+            <button type="submit" class="btn" disabled="@busy">Enregistrer</button>
+            <a class="btn secondary" href="/catalog">Annuler</a>
+        </div>
+    </form>
+
+    @if (!IsNew)
+    {
+        <div class="form-actions">
+            @if (!confirmArchive)
+            {
+                <button type="button" class="btn danger" disabled="@busy" @onclick="() => confirmArchive = true">Archiver cet article</button>
+            }
+            else
+            {
+                <button type="button" class="btn danger" disabled="@busy" @onclick="ArchiveAsync">Confirmer l'archivage</button>
+                <button type="button" class="btn secondary" disabled="@busy" @onclick="() => confirmArchive = false">Annuler</button>
+            }
+        </div>
+        <p class="muted">Un article archivé disparaît du catalogue et l'agent ne le propose plus.</p>
+    }
+}
+
+@code {
+    [Parameter] public Guid? Id { get; set; }
+
+    private bool IsNew => Id is null;
+
+    private bool loading = true;
+    private bool notFound;
+    private bool busy;
+    private bool confirmArchive;
+    private string? error;
+
+    private string name = string.Empty;
+    private CatalogItemKind kind = CatalogItemKind.Product;
+    private string? category;
+    private string? description;
+    private decimal? price;
+    private string currency = CatalogItem.DefaultCurrency;
+    private int? stock;
+    private bool isAvailable = true;
+
+    protected override async Task OnTenantReadyAsync()
+    {
+        if (Id is { } id)
+        {
+            var item = await ScopedAsync<ICatalogService, CatalogItemView?>(s => s.GetAsync(id));
+            if (item is null)
+            {
+                notFound = true;
+            }
+            else
+            {
+                name = item.Name;
+                kind = item.Kind;
+                category = item.Category;
+                description = item.Description;
+                price = item.Price;
+                currency = item.Currency;
+                stock = item.StockQuantity;
+                isAvailable = item.IsAvailable;
+            }
+        }
+
+        loading = false;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (busy) return;
+
+        if (price is null)
+        {
+            error = "Le prix est obligatoire.";
+            return;
+        }
+
+        busy = true;
+        error = null;
+        try
+        {
+            var input = new CatalogItemInput(name, kind, price.Value, currency, description, category, stock, isAvailable);
+
+            if (Id is { } id)
+            {
+                var updated = await ScopedAsync<ICatalogService, CatalogItemView?>(s => s.UpdateAsync(id, input));
+                if (updated is null)
+                {
+                    error = "Cet article n'existe plus.";
+                    return;
+                }
+            }
+            else
+            {
+                await ScopedAsync<ICatalogService, CatalogItemView>(s => s.CreateAsync(input));
+            }
+
+            Navigation.NavigateTo("/catalog");
+        }
+        catch (ArgumentException ex)
+        {
+            // Saisie refusée par le domaine : le message est écrit pour l'écran.
+            error = ex.Message;
+        }
+        catch (Exception)
+        {
+            error = "L'enregistrement a échoué. Réessayez dans un instant.";
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task ArchiveAsync()
+    {
+        if (busy || Id is not { } id) return;
+
+        busy = true;
+        try
+        {
+            await ScopedAsync<ICatalogService, bool>(s => s.ArchiveAsync(id));
+            Navigation.NavigateTo("/catalog");
+        }
+        catch (Exception)
+        {
+            error = "L'archivage a échoué. Réessayez dans un instant.";
+            confirmArchive = false;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+}

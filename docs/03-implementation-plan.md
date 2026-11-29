@@ -8,7 +8,7 @@ Chaque étape livre un zip incrémental, buildable et testé (`dotnet build`, `d
 | 1 | **Auth + tenants + onboarding** ✅ | Inscription crée Tenant + Owner ; connexion/déconnexion ; toutes les requêtes filtrées par tenant (test d'isolation) |
 | 2 | **Connexion WhatsApp (Wuzapi)** ✅ | QR code affiché dans l'app ; statut Connected/Disconnected mis à jour ; reconnexion possible ; webhook authentifié (HMAC) qui répond 200 et enregistre l'événement de façon idempotente (`InboundEvent`). Validé sur Codespaces : numéro connecté. |
 | 3 | **Inbox** ✅ | Création de Contact / Conversation / Message à partir des `InboundEvent` non traités ; réception en temps réel ; envoi manuel ; doublons ignorés ; mobile. Validé sur Codespaces : messages reçus et envoyés quasi instantanément. |
-| 4a | **Catalogue** | Produits et services propres à l'entreprise (une ligne chacun, pas de variantes) : ajout, modification, recherche, interrupteur « disponible », stock facultatif ; isolation par tenant testée ; lecture via `IKnowledgeReader` (recherche et détail) |
+| 4a | **Catalogue** ✅ | Produits et services propres à l'entreprise (une ligne chacun, pas de variantes) : ajout, modification, recherche, interrupteur « disponible », stock facultatif ; isolation par tenant testée ; lecture via `IKnowledgeReader` (recherche et détail) |
 | 4b | **Paramètres de l'entreprise** | Fiche d'identité, ton, devise, fuseau, livraison, paiement, politiques, règles « ne jamais promettre » ; horaires par jour ; questions fréquentes ; écrans mobiles par section avec Enregistrer ; lecture via `IKnowledgeReader` (sections, horaires, ouverture à un instant donné) ; le fuseau de l'entreprise remplace `Ui:TimeZone` |
 | 5 | **Agent** | Réponse automatique en lisant l'entreprise par outils (`IKnowledgeReader`) ; hors base ⇒ escalade **et enregistrement de la question sans réponse** ; pas d'invention ; un seul traitement par conversation ; usage tokens enregistré ; 429/retries gérés ; jeu de conversations de référence rejoué sur Nemotron et Claude |
 | 6 | **Prise de main + alertes + push** | Message du responsable ⇒ agent muet ; alerte visible et notifiée ; PWA installable ; repli si push indisponible |
@@ -37,6 +37,12 @@ Hors périmètre de l'étape 2 (voulu) : création des Contact / Conversation / 
 **Découpage en deux zips** : 4a catalogue complet (tables, migration, écrans, lecture, tests), puis 4b paramètres.
 
 **Hors périmètre (voulu)** : variantes, embeddings, recherche sémantique, import assisté de contenu, historique des modifications, copie stockée de la fiche. Si le catalogue d'un client devient très gros, `search_products` passera d'abord à la recherche plein texte de PostgreSQL.
+
+## Suivi de l'étape 4a (Catalogue)
+
+Livré : `CatalogItem` (+ `SearchText`, enum `CatalogItemKind`), `ICatalogService` / `CatalogService` (liste paginée avec recherche, création, modification, interrupteur « disponible », archivage), `IKnowledgeReader` / `KnowledgeReader` (`SearchProductsAsync`, `GetProductAsync`), `MoneyFormat`, pages `/catalog` et `/catalog/new` · `/catalog/{id}` (mobile d'abord), onglet « Catalogue », migration `AddCatalog` (écrite à la main ; supprime `KnowledgeItems`), suppression de `KnowledgeItem`.
+À valider sur Codespaces : build et tests verts ; `dotnet ef migrations has-pending-model-changes` ne signale rien ; ajouter, modifier, rechercher et archiver un article depuis un téléphone ; l'interrupteur « disponible » ; recherche « noires » qui retrouve « noire » et « creme » qui retrouve « Crème ».
+Hors périmètre (voulu) : import de produits, photos, variantes, ajustement du stock par commande (étapes ultérieures), catégories gérées en table, tri personnalisé.
 
 ## Suivi de l'étape 3 (Inbox)
 

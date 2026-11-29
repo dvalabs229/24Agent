@@ -9,13 +9,12 @@ Toutes les entités sauf `Tenant` héritent de `TenantEntity` (`TenantId` obliga
 | **Contact** | Client final sur un canal | ChannelId, ExternalId, DisplayName |
 | **Conversation** | Fil d'échanges avec un contact | Mode (Agent/Human/Paused), NeedsAttention, AttentionReason, LastMessageAt |
 | **Message** | Un message du fil | Direction, Sender (Customer/Agent/Human/System), Text, ExternalMessageId, Status |
-| **KnowledgeItem** | *À retirer au zip 4a* : remplacé par le catalogue et les paramètres (ADR-012) | Title, Content, IsActive |
+| **CatalogItem** | Produit ou service de l'entreprise (étape 4a) | Name, Kind, Category, Description, Price, Currency, IsAvailable, StockQuantity, IsArchived, SearchKey |
 | **InboundEvent** | Événement reçu d'un canal, enregistré avant traitement (outbox) | ChannelId, EventType, ExternalMessageId, Payload (message normalisé), ReceivedAt, ProcessedAt |
 
 ## Ajouts prévus (étapes suivantes)
 
 - **User / rôles** (ASP.NET Core Identity) rattachés à un tenant.
-- **CatalogItem** (étape 4a) : produit ou service de l'entreprise. Nom, description, type (produit/service), catégorie facultative, prix, devise, disponible, quantité en stock facultative. Une ligne par article, sans variantes.
 - **CompanyProfile** (étape 4b) : une ligne par entreprise. Nom affiché, à propos, ton de l'agent, devise, fuseau horaire, livraison, paiement, politiques, règles « ne jamais promettre ».
 - **OpeningHours** (étape 4b) : plages d'ouverture par jour de la semaine (plusieurs plages possibles par jour).
 - **FaqEntry** (étape 4b) : question, réponse, ordre.
@@ -37,3 +36,10 @@ Toutes les entités sauf `Tenant` héritent de `TenantEntity` (`TenantId` obliga
 - **InboundEvent** (outbox) : événement du canal enregistré par le webhook, unique par (canal, `ExternalMessageId`). `ProcessedAt`, `Attempts` et `LastError` (type d'erreur uniquement, jamais de contenu) pilotent le traitement.
 - **Conversation** : `LastMessagePreview` (140 caractères, une ligne) et `UnreadCount` évitent de relire les messages pour la liste. Un message envoyé par le responsable passe la conversation en `Human`.
 - **Message** : unique par (conversation, `ExternalMessageId`) ; `CreatedAt` reprend l'horodatage du canal pour les messages entrants.
+
+## Mise à jour (étape 4a)
+
+- **CatalogItem** remplace `KnowledgeItem` (supprimé, table retirée par la migration `AddCatalog`). Une ligne par article, sans variantes ; devise par défaut `XOF`, prix `numeric(18,2)`, stock facultatif (null = non suivi).
+- **Archivage, pas de suppression** : `IsArchived` retire l'article du catalogue et de l'agent, la ligne reste pour les futurs devis et commandes.
+- **`InStock`** n'est pas stocké : il est calculé (disponible, non archivé, stock non épuisé s'il est suivi).
+- **`SearchKey`** : texte de recherche normalisé (nom, catégorie, description ; minuscules, sans accents), dérivé et tenu à jour par l'entité seule.

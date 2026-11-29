@@ -1,0 +1,197 @@
+@page "/catalog"
+@attribute [Authorize]
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inherits TenantAwareComponentBase
+@implements IDisposable
+@using DvaLabs.Agent24.Application.Abstractions
+@using DvaLabs.Agent24.Application.Common
+@using DvaLabs.Agent24.Domain
+
+<PageTitle>Catalogue - 24Agent</PageTitle>
+
+<div class="page-head">
+    <h1>Catalogue</h1>
+    <a class="btn" href="/catalog/new">Ajouter</a>
+</div>
+
+<input class="search-box" type="search" placeholder="Rechercher un produit ou un service" autocomplete="off"
+       maxlength="100" @bind="search" @bind:event="oninput" @bind:after="OnSearchChangedAsync" />
+
+@if (!string.IsNullOrEmpty(error))
+{
+    <p class="error">@error</p>
+}
+
+@if (loading)
+{
+    <p><em>Chargement…</em></p>
+}
+else if (items.Count == 0)
+{
+    @if (string.IsNullOrWhiteSpace(search))
+    {
+        <p><em>Aucun article pour le moment. Ajoutez vos produits et services : l'agent s'en sert pour répondre à vos clients, avec les prix et la disponibilité d'ici.</em></p>
+    }
+    else
+    {
+        <p><em>Aucun article ne correspond à cette recherche.</em></p>
+    }
+}
+else
+{
+    <ul class="cat-list">
+        @foreach (var item in items)
+        {
+            <li @key="item.Id" class="cat-item @(item.IsAvailable ? "" : "off")">
+                <div class="cat-top">
+                    <span class="cat-name">@item.Name</span>
+                    <span class="cat-price">@MoneyFormat.Format(item.Price, item.Currency)</span>
+                </div>
+                <div class="cat-meta">@KindLabel(item.Kind)@(item.Category is null ? "" : " · " + item.Category)@StockLabel(item)</div>
+                <div class="cat-actions">
+                    <button type="button" class="btn secondary" disabled="@busy" @onclick="() => ToggleAsync(item)">
+                        @(item.IsAvailable ? "Disponible" : "Indisponible")
+                    </button>
+                    <a class="btn secondary" href="/catalog/@item.Id">Modifier</a>
+                </div>
+            </li>
+        }
+    </ul>
+
+    @if (hasMore)
+    {
+        <button type="button" class="btn secondary" disabled="@busy" @onclick="LoadMoreAsync">Afficher la suite</button>
+    }
+}
+
+@code {
+    private const int PageSize = 30;
+
+    private readonly CancellationTokenSource cts = new();
+    private readonly List<CatalogItemView> items = [];
+    private string search = string.Empty;
+    private bool loading = true;
+    private bool busy;
+    private bool hasMore;
+    private string? error;
+    private int searchVersion;
+
+    protected override async Task OnTenantReadyAsync()
+    {
+        await ReloadAsync();
+        loading = false;
+    }
+
+    // Attend 300 ms sans nouvelle frappe avant de chercher : une requête par pause, pas une par lettre.
+    private async Task OnSearchChangedAsync()
+    {
+        var mine = Interlocked.Increment(ref searchVersion);
+        try
+        {
+            await Task.Delay(300, cts.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        if (mine != Volatile.Read(ref searchVersion)) return;
+        await ReloadAsync();
+    }
+
+    private async Task ReloadAsync()
+    {
+        var mine = Volatile.Read(ref searchVersion);
+        try
+        {
+            var query = search;
+            var page = await ScopedAsync<ICatalogService, CatalogPage>(s => s.ListAsync(query, 0, PageSize, cts.Token));
+            if (mine != Volatile.Read(ref searchVersion)) return; // une recherche plus récente est en cours
+            items.Clear();
+            items.AddRange(page.Items);
+            hasMore = page.HasMore;
+            error = null;
+        }
+        catch (OperationCanceledException)
+        {
+            // page quittée
+        }
+        catch (Exception)
+        {
+            error = "Impossible de charger le catalogue.";
+        }
+    }
+
+    private async Task LoadMoreAsync()
+    {
+        busy = true;
+        try
+        {
+            var query = search;
+            var skip = items.Count;
+            var page = await ScopedAsync<ICatalogService, CatalogPage>(s => s.ListAsync(query, skip, PageSize, cts.Token));
+            items.AddRange(page.Items.Where(p => items.All(i => i.Id != p.Id)));
+            hasMore = page.HasMore;
+            error = null;
+        }
+        catch (OperationCanceledException)
+        {
+            // page quittée
+        }
+        catch (Exception)
+        {
+            error = "Impossible de charger la suite.";
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task ToggleAsync(CatalogItemView item)
+    {
+        busy = true;
+        try
+        {
+            var target = !item.IsAvailable;
+            var found = await ScopedAsync<ICatalogService, bool>(s => s.SetAvailableAsync(item.Id, target, cts.Token));
+            if (!found)
+            {
+                error = "Cet article n'existe plus.";
+                await ReloadAsync();
+                return;
+            }
+
+            var index = items.FindIndex(i => i.Id == item.Id);
+            if (index >= 0) items[index] = item with { IsAvailable = target };
+            error = null;
+        }
+        catch (OperationCanceledException)
+        {
+            // page quittée
+        }
+        catch (Exception)
+        {
+            error = "Impossible de modifier la disponibilité.";
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private static string KindLabel(CatalogItemKind kind) => kind == CatalogItemKind.Service ? "Service" : "Produit";
+
+    private static string StockLabel(CatalogItemView item) => item.StockQuantity switch
+    {
+        null => string.Empty,
+        0 => " · Rupture de stock",
+        var n => $" · Stock : {n}",
+    };
+
+    public void Dispose()
+    {
+        cts.Cancel();
+        cts.Dispose();
+    }
+}

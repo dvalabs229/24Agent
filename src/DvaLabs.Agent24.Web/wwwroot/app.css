@@ -46,3 +46,26 @@ a { color:var(--accent); }
 .composer textarea { flex:1; font:inherit; padding:10px 12px; border:1px solid var(--border); border-radius:10px; background:var(--bg); color:var(--fg); resize:none; }
 .composer button { font:inherit; font-weight:600; padding:12px 16px; border:0; border-radius:10px; background:var(--accent); color:var(--accent-fg); cursor:pointer; }
 .composer button:disabled { opacity:.5; cursor:default; }
+
+/* Catalogue */
+.page-head { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px; }
+.page-head h1 { margin:0; }
+.btn { display:inline-block; font:inherit; font-weight:600; padding:10px 14px; border:0; border-radius:8px; background:var(--accent); color:var(--accent-fg); cursor:pointer; text-decoration:none; text-align:center; }
+.btn.secondary { background:transparent; color:var(--fg); border:1px solid var(--border); }
+.btn.danger { background:transparent; color:var(--danger); border:1px solid var(--danger); }
+.btn:disabled { opacity:.5; cursor:default; }
+.search-box { width:100%; font:inherit; padding:10px 12px; border:1px solid var(--border); border-radius:10px; background:var(--card); color:var(--fg); margin-bottom:12px; }
+.cat-list { list-style:none; margin:0 0 12px; padding:0; display:flex; flex-direction:column; gap:8px; }
+.cat-item { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:12px 14px; display:flex; flex-direction:column; gap:6px; }
+.cat-item.off { opacity:.65; }
+.cat-top { display:flex; justify-content:space-between; align-items:baseline; gap:8px; }
+.cat-name { font-weight:600; overflow-wrap:anywhere; }
+.cat-price { font-weight:600; white-space:nowrap; }
+.cat-meta { font-size:.8rem; opacity:.7; }
+.cat-actions { display:flex; gap:8px; align-items:center; }
+.cat-actions .btn { padding:6px 12px; font-size:.85rem; }
+.auth-form textarea, .auth-form select { font:inherit; padding:10px 12px; border:1px solid var(--border); border-radius:8px; background:var(--bg); color:var(--fg); }
+.auth-form textarea { resize:vertical; }
+.auth-form label.check { flex-direction:row; align-items:center; gap:8px; }
+.auth-form .hint { font-size:.8rem; opacity:.7; }
+.form-actions { display:flex; flex-wrap:wrap; gap:8px; }

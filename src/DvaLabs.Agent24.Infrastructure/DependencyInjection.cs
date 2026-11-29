@@ -1,7 +1,9 @@
 using DvaLabs.Agent24.Application.Abstractions;
 using DvaLabs.Agent24.Infrastructure.Auth;
+using DvaLabs.Agent24.Infrastructure.Catalog;
 using DvaLabs.Agent24.Infrastructure.Channels;
 using DvaLabs.Agent24.Infrastructure.Inbox;
+using DvaLabs.Agent24.Infrastructure.Knowledge;
 using DvaLabs.Agent24.Infrastructure.Options;
 using DvaLabs.Agent24.Infrastructure.Persistence;
 using DvaLabs.Agent24.Infrastructure.Tenancy;
@@ -50,6 +52,10 @@ public static class DependencyInjection
         services.AddScoped<InboundEventProcessor>();
         services.AddScoped<IInboxService, InboxService>();
         services.AddHostedService<InboundEventWorker>();
+
+        // Connaissance de l'entreprise : catalogue (écrans) et lecteur de l'agent.
+        services.AddScoped<ICatalogService, CatalogService>();
+        services.AddScoped<IKnowledgeReader, KnowledgeReader>();
 
         // Prochains zips : clients LLM / embeddings.
         return services;
