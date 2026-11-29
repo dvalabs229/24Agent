@@ -26,3 +26,9 @@ Toutes les entités sauf `Tenant` héritent de `TenantEntity` (`TenantId` obliga
 - `Message.ExternalMessageId` est unique par canal : sert à ignorer les doublons de webhook.
 - `Contact` est unique par (`ChannelId`, `ExternalId`).
 - `InboundEvent` est unique par (`ChannelId`, `ExternalMessageId`) ; `ProcessedAt` nul = à traiter par le worker (étape 3 : création de Contact / Conversation / Message).
+
+## Mise à jour (étape 3)
+
+- **InboundEvent** (outbox) : événement du canal enregistré par le webhook, unique par (canal, `ExternalMessageId`). `ProcessedAt`, `Attempts` et `LastError` (type d'erreur uniquement, jamais de contenu) pilotent le traitement.
+- **Conversation** : `LastMessagePreview` (140 caractères, une ligne) et `UnreadCount` évitent de relire les messages pour la liste. Un message envoyé par le responsable passe la conversation en `Human`.
+- **Message** : unique par (conversation, `ExternalMessageId`) ; `CreatedAt` reprend l'horodatage du canal pour les messages entrants.

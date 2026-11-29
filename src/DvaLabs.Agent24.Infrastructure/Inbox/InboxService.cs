@@ -1,0 +1,162 @@
+using DvaLabs.Agent24.Application.Abstractions;
+using DvaLabs.Agent24.Domain;
+using DvaLabs.Agent24.Domain.Entities;
+using DvaLabs.Agent24.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+
+namespace DvaLabs.Agent24.Infrastructure.Inbox;
+
+public sealed class InboxService(
+    AppDbContext db,
+    ITenantContext tenant,
+    IEnumerable<IChannelConnector> connectors,
+    IInboxNotifier notifier,
+    TimeProvider clock,
+    ILogger<InboxService> logger) : IInboxService
+{
+    public const int MaxMessageLength = 4000;
+
+    public async Task<IReadOnlyList<ConversationListItem>> ListConversationsAsync(int take = 50, CancellationToken ct = default)
+    {
+        take = Math.Clamp(take, 1, 200);
+
+        var rows = await (
+            from conversation in db.Conversations.AsNoTracking()
+            join contact in db.Contacts on conversation.ContactId equals contact.Id
+            join channel in db.Channels on conversation.ChannelId equals channel.Id
+            orderby conversation.LastMessageAt descending
+            select new
+            {
+                conversation.Id,
+                contact.DisplayName,
+                contact.ExternalId,
+                conversation.LastMessagePreview,
+                conversation.LastMessageAt,
+                conversation.UnreadCount,
+                conversation.Mode,
+                conversation.NeedsAttention,
+                ChannelName = channel.DisplayName
+            }).Take(take).ToListAsync(ct);
+
+        return rows.Select(r => new ConversationListItem(
+            r.Id,
+            ContactNaming.DisplayName(r.DisplayName, r.ExternalId),
+            r.LastMessagePreview,
+            r.LastMessageAt,
+            r.UnreadCount,
+            r.Mode,
+            r.NeedsAttention,
+            r.ChannelName)).ToList();
+    }
+
+    public async Task<ConversationDetail?> GetConversationAsync(Guid conversationId, CancellationToken ct = default)
+    {
+        var row = await (
+            from conversation in db.Conversations.AsNoTracking()
+            join contact in db.Contacts on conversation.ContactId equals contact.Id
+            join channel in db.Channels on conversation.ChannelId equals channel.Id
+            where conversation.Id == conversationId
+            select new
+            {
+                conversation.Id,
+                contact.DisplayName,
+                contact.ExternalId,
+                ChannelName = channel.DisplayName,
+                conversation.Mode,
+                conversation.NeedsAttention,
+                conversation.AttentionReason,
+                conversation.UnreadCount
+            }).FirstOrDefaultAsync(ct);
+
+        return row is null
+            ? null
+            : new ConversationDetail(
+                row.Id,
+                ContactNaming.DisplayName(row.DisplayName, row.ExternalId),
+                ContactNaming.Phone(row.ExternalId),
+                row.ChannelName,
+                row.Mode,
+                row.NeedsAttention,
+                row.AttentionReason,
+                row.UnreadCount);
+    }
+
+    public async Task<IReadOnlyList<MessageView>> GetMessagesAsync(Guid conversationId, int take = 100, CancellationToken ct = default)
+    {
+        take = Math.Clamp(take, 1, 500);
+
+        var rows = await db.Messages.AsNoTracking()
+            .Where(m => m.ConversationId == conversationId)
+            .OrderByDescending(m => m.CreatedAt)
+            .ThenByDescending(m => m.Id)
+            .Take(take)
+            .ToListAsync(ct);
+
+        rows.Reverse();
+        return rows.Select(ToView).ToList();
+    }
+
+    public async Task MarkReadAsync(Guid conversationId, CancellationToken ct = default)
+    {
+        var conversation = await db.Conversations.FirstOrDefaultAsync(c => c.Id == conversationId, ct);
+        if (conversation is null || conversation.UnreadCount == 0) return;
+
+        conversation.MarkRead();
+        await db.SaveChangesAsync(ct);
+
+        if (tenant.TenantId is { } tenantId)
+            await notifier.PublishAsync(tenantId, new InboxEvent(conversationId, InboxEventKind.ConversationRead));
+    }
+
+    public async Task<SendMessageResult> SendMessageAsync(Guid conversationId, string text, CancellationToken ct = default)
+    {
+        var tenantId = tenant.TenantId ?? throw new InvalidOperationException("Aucun tenant courant.");
+
+        var body = (text ?? string.Empty).Trim();
+        if (body.Length == 0) return Fail("Le message est vide.");
+        if (body.Length > MaxMessageLength) return Fail($"Le message ne doit pas dépasser {MaxMessageLength} caractères.");
+
+        var conversation = await db.Conversations.FirstOrDefaultAsync(c => c.Id == conversationId, ct);
+        if (conversation is null) return Fail("Conversation introuvable.");
+
+        var channel = await db.Channels.FirstOrDefaultAsync(c => c.Id == conversation.ChannelId, ct);
+        var contact = await db.Contacts.FirstOrDefaultAsync(c => c.Id == conversation.ContactId, ct);
+        if (channel?.ExternalId is null || contact is null) return Fail("Canal ou contact introuvable.");
+
+        var connector = connectors.FirstOrDefault(c => c.Type == channel.Type);
+        if (connector is null) return Fail("Ce type de canal n'est pas pris en charge.");
+
+        var now = clock.GetUtcNow();
+        var message = new Message(tenantId, conversation.Id, MessageDirection.Outbound, MessageSender.Human, body);
+        message.StampAt(now);
+        db.Messages.Add(message);
+
+        // Le responsable répond : l'agent se tait sur cette conversation.
+        conversation.TakeOver();
+        conversation.RegisterOutbound(body, now);
+        await db.SaveChangesAsync(ct); // enregistré (en attente) avant l'envoi : visible même si l'envoi échoue
+
+        // L'envoi et son enregistrement ne sont pas annulés si l'utilisateur quitte la page : sinon le message
+        // resterait « en attente » alors qu'il est peut-être parti.
+        var result = await connector.SendTextAsync(
+            new OutboundChannelMessage(channel.ExternalId, contact.ExternalId, body), CancellationToken.None);
+
+        if (result.Success) message.MarkSent(result.ExternalMessageId);
+        else message.MarkFailed();
+        await db.SaveChangesAsync(CancellationToken.None);
+
+        if (!result.Success)
+            logger.LogWarning("Envoi manuel échoué pour la conversation {ConversationId}.", conversation.Id);
+
+        await notifier.PublishAsync(tenantId, new InboxEvent(conversation.Id, InboxEventKind.MessageSent));
+
+        return result.Success
+            ? new SendMessageResult(true, null, ToView(message))
+            : new SendMessageResult(false, string.IsNullOrWhiteSpace(result.Error) ? "L'envoi a échoué." : result.Error, ToView(message));
+    }
+
+    private static SendMessageResult Fail(string error) => new(false, error, null);
+
+    private static MessageView ToView(Message m) => new(m.Id, m.Direction, m.Sender, m.Text, m.CreatedAt, m.Status);
+}

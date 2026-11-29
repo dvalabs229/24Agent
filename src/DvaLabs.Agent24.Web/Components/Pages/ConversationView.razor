@@ -1,0 +1,231 @@
+@page "/inbox/{ConversationId:guid}"
+@attribute [Authorize]
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inherits TenantAwareComponentBase
+@implements IDisposable
+@using DvaLabs.Agent24.Application.Abstractions
+@using DvaLabs.Agent24.Domain
+@using DvaLabs.Agent24.Web.Services
+@inject IInboxNotifier Notifier
+@inject IJSRuntime JS
+@inject UiClock Clock
+
+<PageTitle>@(detail?.ContactName ?? "Conversation") - 24Agent</PageTitle>
+
+<p><a href="/inbox">← Conversations</a></p>
+
+@if (loading)
+{
+    <p><em>Chargement…</em></p>
+}
+else if (detail is null)
+{
+    <h1>Conversation introuvable</h1>
+    @if (!string.IsNullOrEmpty(pageError))
+    {
+        <p class="error">@pageError</p>
+    }
+}
+else
+{
+    <header class="chat-header">
+        <div>
+            <h1>@detail.ContactName</h1>
+            <span class="muted">
+                @if (detail.ContactPhone is not null)
+                {
+                    @(detail.ContactPhone + " · ")
+                }
+                @detail.ChannelName
+            </span>
+        </div>
+        <span class="pill @(detail.NeedsAttention ? "attention" : "")">@ModeLabel(detail.Mode)</span>
+    </header>
+
+    @if (!string.IsNullOrEmpty(pageError))
+    {
+        <p class="error">@pageError</p>
+    }
+
+    <div class="chat-messages">
+        @foreach (var m in messages)
+        {
+            <div class="bubble @(m.Direction == MessageDirection.Inbound ? "in" : "out")" @key="m.Id">
+                @if (m.Text.Length == 0)
+                {
+                    <em>Pièce jointe (non affichée pour l'instant)</em>
+                }
+                else
+                {
+                    <span class="bubble-text">@m.Text</span>
+                }
+                <span class="bubble-meta">
+                    @Clock.Format(m.CreatedAt)
+                    @if (m.Status == MessageStatus.Failed)
+                    {
+                        <span class="failed"> · Échec d'envoi</span>
+                    }
+                    else if (m.Status == MessageStatus.Pending)
+                    {
+                        <span> · Envoi…</span>
+                    }
+                </span>
+            </div>
+        }
+        <div id="messages-end"></div>
+    </div>
+
+    @if (!string.IsNullOrEmpty(sendError))
+    {
+        <p class="error">@sendError</p>
+    }
+
+    <form class="composer" @onsubmit="SendAsync">
+        <textarea @bind="draft" @bind:event="oninput" rows="2" maxlength="4000" placeholder="Votre réponse…"></textarea>
+        <button type="submit" disabled="@(sending || string.IsNullOrWhiteSpace(draft))">Envoyer</button>
+    </form>
+}
+
+@code {
+    [Parameter] public Guid ConversationId { get; set; }
+
+    private readonly CancellationTokenSource cts = new();
+    private ConversationDetail? detail;
+    private IReadOnlyList<MessageView> messages = [];
+    private IDisposable? subscription;
+    private Guid loadedId;
+    private bool loading = true;
+    private bool sending;
+    private bool scrollPending;
+    private string draft = string.Empty;
+    private string? sendError;
+    private string? pageError;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (loadedId == ConversationId) return;
+
+        loadedId = ConversationId;
+        loading = true;
+        detail = null;
+        messages = [];
+        draft = string.Empty;
+        sendError = null;
+        pageError = null;
+
+        subscription ??= Subscribe();
+        await ReloadAsync();
+        loading = false;
+    }
+
+    private IDisposable? Subscribe() =>
+        Tenant.TenantId is { } tenantId ? Notifier.Subscribe(tenantId, OnInboxEvent) : null;
+
+    private Task OnInboxEvent(InboxEvent inboxEvent)
+    {
+        // Les accusés de lecture ne changent rien à l'affichage ici (évite une boucle d'événements).
+        if (inboxEvent.ConversationId == ConversationId && inboxEvent.Kind != InboxEventKind.ConversationRead)
+            _ = RefreshAsync();
+        return Task.CompletedTask;
+    }
+
+    private async Task RefreshAsync()
+    {
+        if (cts.IsCancellationRequested) return;
+        await ReloadAsync();
+        if (!cts.IsCancellationRequested) await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task ReloadAsync()
+    {
+        var id = ConversationId;
+        try
+        {
+            var loaded = await InboxAsync(inbox => inbox.GetConversationAsync(id, cts.Token));
+            if (id != ConversationId) return;
+
+            detail = loaded;
+            if (loaded is null)
+            {
+                messages = [];
+                return;
+            }
+
+            var list = await InboxAsync(inbox => inbox.GetMessagesAsync(id, 200, cts.Token));
+            if (id != ConversationId) return;
+
+            var changed = list.Count != messages.Count
+                || (list.Count > 0 && list[list.Count - 1].Id != messages[messages.Count - 1].Id);
+            messages = list;
+            if (changed) scrollPending = true;
+
+            // La conversation est ouverte à l'écran : ce qui arrive est vu.
+            if (loaded.UnreadCount > 0)
+                await InboxActionAsync(inbox => inbox.MarkReadAsync(id, cts.Token));
+        }
+        catch (OperationCanceledException)
+        {
+            // page quittée
+        }
+        catch (Exception)
+        {
+            pageError = "Impossible de charger la conversation.";
+        }
+    }
+
+    private async Task SendAsync()
+    {
+        var text = draft;
+        if (sending || string.IsNullOrWhiteSpace(text)) return;
+
+        sending = true;
+        sendError = null;
+        try
+        {
+            var id = ConversationId;
+            var result = await InboxAsync(inbox => inbox.SendMessageAsync(id, text, CancellationToken.None));
+            if (result.Success) draft = string.Empty;
+            else sendError = result.Error;
+            await ReloadAsync();
+        }
+        catch (Exception)
+        {
+            sendError = "Envoi impossible pour le moment.";
+        }
+        finally
+        {
+            sending = false;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!scrollPending) return;
+        scrollPending = false;
+        try
+        {
+            await JS.InvokeVoidAsync("agent24.scrollToBottom", "messages-end");
+        }
+        catch (JSDisconnectedException)
+        {
+            // circuit fermé
+        }
+        catch (InvalidOperationException)
+        {
+            // rendu interrompu
+        }
+    }
+
+    private static string ModeLabel(ConversationMode mode) => mode switch
+    {
+        ConversationMode.Human => "Pris en main",
+        ConversationMode.Paused => "En pause",
+        _ => "Agent",
+    };
+
+    public void Dispose()
+    {
+        cts.Cancel();
+        subscription?.Dispose();
+    }
+}

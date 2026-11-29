@@ -30,4 +30,7 @@ public sealed class Message : TenantEntity
     }
 
     public void MarkFailed() => Status = MessageStatus.Failed;
+
+    /// <summary>Date réelle du message (ex. horodatage du canal) plutôt que l'instant du traitement.</summary>
+    public void StampAt(DateTimeOffset at) => CreatedAt = at.ToUniversalTime();
 }

@@ -1,0 +1,122 @@
+@page "/inbox"
+@attribute [Authorize]
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inherits TenantAwareComponentBase
+@implements IDisposable
+@using DvaLabs.Agent24.Application.Abstractions
+@using DvaLabs.Agent24.Domain
+@using DvaLabs.Agent24.Web.Services
+@inject IInboxNotifier Notifier
+@inject UiClock Clock
+
+<PageTitle>Conversations - 24Agent</PageTitle>
+
+<h1>Conversations</h1>
+
+@if (!string.IsNullOrEmpty(error))
+{
+    <p class="error">@error</p>
+}
+
+@if (loading)
+{
+    <p><em>Chargement…</em></p>
+}
+else if (items.Count == 0)
+{
+    <p><em>Aucune conversation pour le moment. Dès qu'un client écrit sur un canal connecté, elle apparaît ici.</em></p>
+}
+else
+{
+    <ul class="conv-list">
+        @foreach (var c in items)
+        {
+            <li @key="c.Id">
+                <a href="/inbox/@c.Id" class="conv-item @(c.UnreadCount > 0 ? "unread" : "")">
+                    <div class="conv-top">
+                        <strong>@c.ContactName</strong>
+                        <span class="conv-time">@Clock.Format(c.LastMessageAt)</span>
+                    </div>
+                    <div class="conv-bottom">
+                        <span class="conv-preview">@c.LastMessagePreview</span>
+                        @if (c.UnreadCount > 0)
+                        {
+                            <span class="unread-badge">@c.UnreadCount</span>
+                        }
+                    </div>
+                    <div class="conv-meta">
+                        @c.ChannelName · @ModeLabel(c.Mode)
+                    </div>
+                </a>
+            </li>
+        }
+    </ul>
+}
+
+@code {
+    private readonly CancellationTokenSource cts = new();
+    private IReadOnlyList<ConversationListItem> items = [];
+    private IDisposable? subscription;
+    private bool loading = true;
+    private string? error;
+    private int version;
+
+    protected override async Task OnTenantReadyAsync()
+    {
+        if (Tenant.TenantId is { } tenantId)
+        {
+            // Le gestionnaire revient tout de suite : le rafraîchissement part en tâche de fond.
+            subscription = Notifier.Subscribe(tenantId, inboxEvent =>
+            {
+                _ = RefreshAsync();
+                return Task.CompletedTask;
+            });
+        }
+
+        await LoadAsync();
+        loading = false;
+    }
+
+    private async Task RefreshAsync()
+    {
+        if (cts.IsCancellationRequested) return;
+        await LoadAsync();
+        if (!cts.IsCancellationRequested) await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task LoadAsync()
+    {
+        var mine = Interlocked.Increment(ref version);
+        try
+        {
+            var result = await InboxAsync(inbox => inbox.ListConversationsAsync(50, cts.Token));
+            // Plusieurs rafraîchissements peuvent se croiser : seul le plus récent compte.
+            if (mine == Volatile.Read(ref version))
+            {
+                items = result;
+                error = null;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // page quittée
+        }
+        catch (Exception)
+        {
+            error = "Impossible de charger les conversations.";
+        }
+    }
+
+    private static string ModeLabel(ConversationMode mode) => mode switch
+    {
+        ConversationMode.Human => "Pris en main",
+        ConversationMode.Paused => "En pause",
+        _ => "Agent",
+    };
+
+    public void Dispose()
+    {
+        cts.Cancel();
+        subscription?.Dispose();
+    }
+}

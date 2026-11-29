@@ -6,6 +6,7 @@ using DvaLabs.Agent24.Infrastructure.Auth;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace DvaLabs.Agent24.Infrastructure.Persistence;
 
@@ -58,6 +59,7 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRo
         builder.Entity<Conversation>(e =>
         {
             e.Property(x => x.AttentionReason).HasMaxLength(500);
+            e.Property(x => x.LastMessagePreview).HasMaxLength(200);
             e.HasOne<Channel>().WithMany().HasForeignKey(x => x.ChannelId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<Contact>().WithMany().HasForeignKey(x => x.ContactId).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(x => new { x.ChannelId, x.ContactId }).IsUnique();
@@ -70,6 +72,8 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRo
             e.Property(x => x.ExternalMessageId).HasMaxLength(200);
             e.HasOne<Conversation>().WithMany().HasForeignKey(x => x.ConversationId).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(x => new { x.ConversationId, x.CreatedAt });
+            // Un message du canal n'existe qu'une fois par conversation (les NULL ne se comparent pas : messages sans identifiant autorisés).
+            e.HasIndex(x => new { x.ConversationId, x.ExternalMessageId }).IsUnique();
         });
 
         builder.Entity<InboundEvent>(e =>
@@ -77,6 +81,7 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRo
             e.Property(x => x.EventType).HasMaxLength(50).IsRequired();
             e.Property(x => x.ExternalMessageId).HasMaxLength(200).IsRequired();
             e.Property(x => x.Payload).IsRequired();
+            e.Property(x => x.LastError).HasMaxLength(500);
             e.HasOne<Channel>().WithMany().HasForeignKey(x => x.ChannelId).OnDelete(DeleteBehavior.Restrict);
             // Idempotence : un webhook rejoué ne crée jamais de doublon.
             e.HasIndex(x => new { x.ChannelId, x.ExternalMessageId }).IsUnique();
@@ -98,6 +103,20 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRo
             .ToList();
         foreach (var clrType in tenantEntityTypes)
             ConfigureTenantEntityMethod.MakeGenericMethod(clrType).Invoke(this, [builder]);
+
+        // SQLite (tests uniquement) ne sait ni trier ni comparer des DateTimeOffset : on les stocke en entier.
+        // PostgreSQL garde timestamptz, la migration n'est pas concernée.
+        if (Database.ProviderName == "Microsoft.EntityFrameworkCore.Sqlite")
+        {
+            foreach (var entityType in builder.Model.GetEntityTypes())
+            {
+                foreach (var property in entityType.GetProperties()
+                             .Where(p => p.ClrType == typeof(DateTimeOffset) || p.ClrType == typeof(DateTimeOffset?)))
+                {
+                    property.SetValueConverter(new DateTimeOffsetToBinaryConverter());
+                }
+            }
+        }
     }
 
     private void ConfigureTenantEntity<T>(ModelBuilder builder) where T : TenantEntity

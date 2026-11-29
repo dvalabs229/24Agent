@@ -11,6 +11,14 @@
         </Authorized>
     </AuthorizeView>
 </header>
+<AuthorizeView>
+    <Authorized>
+        <nav class="tabs">
+            <NavLink href="/inbox" Match="NavLinkMatch.Prefix">Conversations</NavLink>
+            <NavLink href="/channels">Canaux</NavLink>
+        </nav>
+    </Authorized>
+</AuthorizeView>
 <main class="content">
     @Body
 </main>

@@ -42,3 +42,16 @@ Format court : contexte → décision → conséquences.
 - **Garde-fous d'envoi :** 20 envois par minute et par canal (en mémoire, singleton), indicateur « en train d'écrire » avec délai proportionnel au texte, aucun contenu de message dans les journaux.
 - **Interface :** dans un circuit Blazor, un seul appel à la fois sur le DbContext et relecture forcée du canal (cache périmé). Tenant relu via `TenantAwareComponentBase`.
 **Conséquences :** le DbContext d'un circuit est de longue durée, à surveiller en étape 3 (inbox temps réel). Le secret maître est critique : coffre de secrets en production. Casse exacte du JSON des webhooks à confirmer avec un vrai payload.
+
+## ADR-011 — Boîte de réception : traitement des événements, temps réel, envoi (étape 3)
+**Contexte :** le webhook ne fait qu'enregistrer l'événement (ADR-010). Il faut en tirer des conversations, les afficher en direct et permettre l'envoi manuel.
+**Décisions :**
+- **Worker par sondage de l'outbox** : `InboundEventWorker` lit toutes les secondes les événements non traités (sans filtre de tenant : il n'y a pas d'utilisateur), du plus ancien au plus récent, et traite chacun dans **son propre scope** avec le tenant de l'événement. Un événement = une transaction (contact + conversation + message + `ProcessedAt`) : tout ou rien, et rejouable sans doublon. Un échec est compté (`Attempts`) ; après 5 tentatives l'événement est abandonné avec la cause (type d'erreur seulement). Pause de 5 s après un échec pour ne pas épuiser les tentatives pendant une panne passagère. Contenu illisible ou canal disparu : abandon immédiat.
+- **Un seul worker** : pas de verrouillage entre instances. Plusieurs serveurs imposeront `SELECT ... FOR UPDATE SKIP LOCKED` ou une file dédiée.
+- **Temps réel en mémoire** : `IInboxNotifier` (abonnement par tenant). Les pages s'abonnent et relisent à la notification ; les gestionnaires reviennent immédiatement. Valable pour un seul serveur ; ensuite LISTEN/NOTIFY PostgreSQL ou Redis.
+- **Un scope par appel dans les circuits Blazor** (`TenantAwareComponentBase.InboxAsync`) : un DbContext par opération et le tenant fixé, donc aucun accès concurrent entre une notification et une action de l'utilisateur (le DbContext long du circuit relevé dans ADR-010 reste valable pour la page Canaux, pas pour l'inbox).
+- **Envoi manuel** : message enregistré en attente, puis envoyé via `IChannelConnector`, puis marqué envoyé ou échoué ; l'envoi n'est pas annulé si l'utilisateur quitte la page. La réponse du responsable passe la conversation en `Human` (l'agent se tait), conformément à la règle métier.
+- **Ordre des messages** : par `CreatedAt` puis `Id`. `CreatedAt` reprend l'horodatage du canal pour les messages entrants (un retard de traitement ne fausse pas l'ordre).
+- **Affichage des heures** : fuseau de configuration `Ui:TimeZone` (Africa/Lagos par défaut), à remplacer par un fuseau par tenant.
+- **Tests sous SQLite** : les `DateTimeOffset` y sont stockés en entier (convertisseur appliqué uniquement avec ce fournisseur) pour pouvoir les trier ; PostgreSQL garde `timestamptz`.
+**Conséquences :** latence d'affichage ≤ 1 s environ ; médias non gérés (message vide, « Pièce jointe ») ; l'agent (étape 5) se branchera sur le même traitement après la création du message.

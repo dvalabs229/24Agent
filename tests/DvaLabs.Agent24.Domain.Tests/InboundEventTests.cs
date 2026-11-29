@@ -41,4 +41,29 @@ public class InboundEventTests
         Assert.Equal(TimeSpan.Zero, e.ReceivedAt.Offset);
         Assert.Equal(local.UtcDateTime, e.ReceivedAt.UtcDateTime);
     }
+
+    [Fact]
+    public void RecordFailure_counts_attempts_and_keeps_the_event_pending_below_the_limit()
+    {
+        var e = New();
+
+        e.RecordFailure("TimeoutException", DateTimeOffset.UtcNow, maxAttempts: 3);
+        e.RecordFailure("TimeoutException", DateTimeOffset.UtcNow, maxAttempts: 3);
+
+        Assert.Equal(2, e.Attempts);
+        Assert.Equal("TimeoutException", e.LastError);
+        Assert.False(e.IsProcessed);
+    }
+
+    [Fact]
+    public void RecordFailure_gives_up_at_the_limit()
+    {
+        var e = New();
+
+        e.RecordFailure("TimeoutException", DateTimeOffset.UtcNow, maxAttempts: 2);
+        e.RecordFailure("TimeoutException", DateTimeOffset.UtcNow, maxAttempts: 2);
+
+        Assert.True(e.IsProcessed);
+        Assert.Equal("TimeoutException", e.LastError);
+    }
 }

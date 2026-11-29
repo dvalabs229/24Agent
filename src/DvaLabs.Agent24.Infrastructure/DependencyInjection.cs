@@ -1,6 +1,7 @@
 using DvaLabs.Agent24.Application.Abstractions;
 using DvaLabs.Agent24.Infrastructure.Auth;
 using DvaLabs.Agent24.Infrastructure.Channels;
+using DvaLabs.Agent24.Infrastructure.Inbox;
 using DvaLabs.Agent24.Infrastructure.Options;
 using DvaLabs.Agent24.Infrastructure.Persistence;
 using DvaLabs.Agent24.Infrastructure.Tenancy;
@@ -43,6 +44,12 @@ public static class DependencyInjection
         services.AddScoped<IChannelManagementService, ChannelManagementService>();
         services.AddScoped<IChannelSessionService, WuzapiChannelSessionService>();
         services.AddScoped<WuzapiWebhookHandler>();
+
+        // Boîte de réception : événements entrants -> conversations, temps réel, envoi manuel.
+        services.AddSingleton<IInboxNotifier, InboxNotifier>();
+        services.AddScoped<InboundEventProcessor>();
+        services.AddScoped<IInboxService, InboxService>();
+        services.AddHostedService<InboundEventWorker>();
 
         // Prochains zips : clients LLM / embeddings.
         return services;
