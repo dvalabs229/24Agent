@@ -54,8 +54,15 @@ internal sealed class FakeWuzapiHandler : HttpMessageHandler
     public bool Called(string route) => Requests.Any(r => $"{r.Method} {r.Path}" == route);
 
     // NonValidated : la valeur brute, sans interprétation (« Authorization » sans schéma n'est pas un format standard).
-    private static string? RawHeader(HttpRequestMessage request, string name) =>
-        request.Headers.NonValidated.TryGetValue(name, out var values) ? values.ToString() : null;
+    private static string? RawHeader(HttpRequestMessage request, string name)
+    {
+        foreach (var header in request.Headers.NonValidated)
+        {
+            if (string.Equals(header.Key, name, StringComparison.OrdinalIgnoreCase))
+                return header.Value.ToString();
+        }
+        return null;
+    }
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
