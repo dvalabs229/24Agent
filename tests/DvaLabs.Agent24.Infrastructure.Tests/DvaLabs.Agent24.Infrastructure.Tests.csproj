@@ -4,6 +4,12 @@
     <IsTestProject>true</IsTestProject>
   </PropertyGroup>
   <ItemGroup>
+    <!-- GHSA-2m69-gcr7-jv3q : SQLite embarqué avant 3.50.2 dans SQLitePCLRaw.lib.e_sqlite3 (<= 2.1.11), aucun correctif publié.
+         Accepté : paquet utilisé uniquement par les tests, avec des données fictives, jamais déployé.
+         À réexaminer à chaque mise à jour d'EF Core Sqlite. -->
+    <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-2m69-gcr7-jv3q" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" />
     <PackageReference Include="xunit" />
