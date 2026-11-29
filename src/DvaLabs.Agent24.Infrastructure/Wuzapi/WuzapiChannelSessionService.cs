@@ -90,6 +90,45 @@ public sealed class WuzapiChannelSessionService(
         }
     }
 
+    private const int PairingAttempts = 3;
+
+    public async Task<PairingCodeResult> RequestPairingCodeAsync(Guid channelId, string phoneNumber, CancellationToken ct = default)
+    {
+        if (!PairingPhoneNumber.TryNormalize(phoneNumber, out var phone))
+            return new PairingCodeResult(null, "Numéro invalide : saisissez-le avec l'indicatif du pays, en chiffres (ex. 22961000000).");
+
+        var channel = await LoadAsync(channelId, ct);
+        if (channel is null) return new PairingCodeResult(null, "Canal introuvable.");
+
+        // Le code n'existe qu'une fois la session démarrée (et pas encore appairée).
+        var started = await StartAsync(channelId, ct);
+        if (started.Error is not null) return new PairingCodeResult(null, started.Error);
+        if (started.Status == ChannelStatus.Connected) return new PairingCodeResult(null, "Ce canal est déjà connecté.");
+
+        var token = keys.TokenFor(channel.ExternalId ?? WuzapiInstanceKeys.InstanceName(channel.Id));
+        try
+        {
+            for (var attempt = 1; ; attempt++)
+            {
+                try
+                {
+                    return new PairingCodeResult(await client.PairPhoneAsync(token, phone, ct));
+                }
+                catch (WuzapiException) when (attempt < PairingAttempts)
+                {
+                    // Connexion pas encore prête : courte pause puis nouvel essai.
+                    await Task.Delay(options.Value.PairingRetryDelayMs, ct);
+                }
+            }
+        }
+        catch (Exception ex) when (IsProviderFailure(ex, ct))
+        {
+            // Jamais le numéro dans les journaux.
+            logger.LogWarning(ex, "Code de jumelage impossible pour le canal {ChannelId}.", channelId);
+            return new PairingCodeResult(null, FriendlyError(ex));
+        }
+    }
+
     public Task<ChannelSessionState> DisconnectAsync(Guid channelId, CancellationToken ct = default) =>
         StopAsync(channelId, (token, c) => client.DisconnectAsync(token, c), ct);
 

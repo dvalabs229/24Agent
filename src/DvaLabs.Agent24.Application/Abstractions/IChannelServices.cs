@@ -16,6 +16,9 @@ public interface IChannelManagementService
 /// <summary>État de la session côté fournisseur. <paramref name="QrCodeDataUri"/> n'est renseigné que pendant l'appairage.</summary>
 public sealed record ChannelSessionState(ChannelStatus Status, string? QrCodeDataUri = null, string? Error = null);
 
+/// <summary>Code de jumelage (8 caractères) à saisir sur le téléphone, ou l'erreur à afficher.</summary>
+public sealed record PairingCodeResult(string? Code, string? Error = null);
+
 /// <summary>Cycle de vie de la session d'un canal (appairage par QR code, statut, déconnexion).</summary>
 public interface IChannelSessionService
 {
@@ -24,6 +27,12 @@ public interface IChannelSessionService
 
     /// <summary>Lit l'état réel chez le fournisseur et met à jour le statut du canal.</summary>
     Task<ChannelSessionState> GetStateAsync(Guid channelId, CancellationToken ct = default);
+
+    /// <summary>
+    /// Alternative au QR code : démarre la session si besoin puis demande un code de jumelage pour ce numéro
+    /// (WhatsApp &gt; Appareils connectés &gt; Associer avec le numéro de téléphone). Ne lève pas d'exception : l'erreur est dans le résultat.
+    /// </summary>
+    Task<PairingCodeResult> RequestPairingCodeAsync(Guid channelId, string phoneNumber, CancellationToken ct = default);
 
     /// <summary>Coupe la connexion en gardant la session : une reconnexion ne demande pas de nouveau QR.</summary>
     Task<ChannelSessionState> DisconnectAsync(Guid channelId, CancellationToken ct = default);

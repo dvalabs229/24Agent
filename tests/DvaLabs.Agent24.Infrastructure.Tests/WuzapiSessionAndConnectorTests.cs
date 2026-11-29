@@ -252,6 +252,191 @@ public sealed class WuzapiChannelSessionServiceTests : IDisposable
     }
 }
 
+public sealed class WuzapiPairingCodeTests : IDisposable
+{
+    private readonly TestDb _db = new();
+
+    public void Dispose() => _db.Dispose();
+
+    private async Task<(Tenant Tenant, Channel Channel)> SeedAsync()
+    {
+        var tenant = await _db.SeedTenantAsync("A");
+        var channel = new Channel(tenant.Id, ChannelType.WhatsAppUnofficial, "Canal");
+        channel.SetExternalId(WuzapiInstanceKeys.InstanceName(channel.Id));
+        await using var db = _db.CreateContext(tenant.Id);
+        db.Channels.Add(channel);
+        await db.SaveChangesAsync();
+        return (tenant, channel);
+    }
+
+    private (WuzapiChannelSessionService Service, AppDbContext Db) NewService(Guid tenantId, FakeWuzapiHandler handler)
+    {
+        var options = WuzapiTestSupport.Options();
+        var tenantContext = new TenantContext();
+        tenantContext.Set(tenantId);
+        var dbOptions = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(_db.Connection).Options;
+        var db = new AppDbContext(dbOptions, tenantContext);
+        var service = new WuzapiChannelSessionService(db, WuzapiTestSupport.Client(handler, options),
+            new WuzapiInstanceKeys(options), options, NullLogger<WuzapiChannelSessionService>.Instance);
+        return (service, db);
+    }
+
+    /// <summary>Instance existante, session démarrée mais non appairée (état attendu avant la demande de code).</summary>
+    private static FakeWuzapiHandler PairingReadyHandler() => new FakeWuzapiHandler()
+        .On("GET /session/status", HttpStatusCode.OK, WuzapiTestSupport.Ok("""{"connected":true,"loggedIn":false}"""))
+        .On("GET /session/qr", HttpStatusCode.OK, WuzapiTestSupport.Ok("""{"QRCode":"data:image/png;base64,AAAA"}"""))
+        .On("POST /webhook", HttpStatusCode.OK, WuzapiTestSupport.Ok())
+        .On("POST /session/hmac/config", HttpStatusCode.OK, WuzapiTestSupport.Ok())
+        .On("POST /session/connect", HttpStatusCode.OK, WuzapiTestSupport.Ok());
+
+    [Fact]
+    public async Task A_valid_number_returns_the_linking_code()
+    {
+        var (tenant, channel) = await SeedAsync();
+        var handler = PairingReadyHandler()
+            .On("POST /session/pairphone", HttpStatusCode.OK, WuzapiTestSupport.Ok("""{"LinkingCode":"ABCD-EFGH"}"""));
+        var (service, db) = NewService(tenant.Id, handler);
+        await using var dbScope = db;
+
+        var result = await service.RequestPairingCodeAsync(channel.Id, "+229 61 00 00 00");
+
+        Assert.Equal("ABCD-EFGH", result.Code);
+        Assert.Null(result.Error);
+        var request = handler.Requests.Single(r => r.Path == "/session/pairphone");
+        Assert.Contains("\"Phone\":\"22961000000\"", request.Body); // normalisé : chiffres seuls
+        var name = WuzapiInstanceKeys.InstanceName(channel.Id);
+        Assert.Equal(new WuzapiInstanceKeys(WuzapiTestSupport.Options()).TokenFor(name), request.UserToken);
+        Assert.True(handler.Called("POST /session/connect")); // la session est démarrée avant la demande
+    }
+
+    [Fact]
+    public async Task An_invalid_number_is_refused_without_calling_wuzapi()
+    {
+        var (tenant, channel) = await SeedAsync();
+        var handler = PairingReadyHandler();
+        var (service, db) = NewService(tenant.Id, handler);
+        await using var dbScope = db;
+
+        var result = await service.RequestPairingCodeAsync(channel.Id, "pas un numéro");
+
+        Assert.Null(result.Code);
+        Assert.NotNull(result.Error);
+        Assert.Empty(handler.Requests);
+    }
+
+    [Fact]
+    public async Task The_request_is_retried_while_the_connection_is_not_ready()
+    {
+        var (tenant, channel) = await SeedAsync();
+        var handler = PairingReadyHandler()
+            .OnSequence("POST /session/pairphone",
+                (HttpStatusCode.InternalServerError, WuzapiTestSupport.Error(500, "not connected")),
+                (HttpStatusCode.OK, WuzapiTestSupport.Ok("""{"LinkingCode":"ZZZZ-1111"}""")));
+        var (service, db) = NewService(tenant.Id, handler);
+        await using var dbScope = db;
+
+        var result = await service.RequestPairingCodeAsync(channel.Id, "22961000000");
+
+        Assert.Equal("ZZZZ-1111", result.Code);
+        Assert.Equal(2, handler.Requests.Count(r => r.Path == "/session/pairphone"));
+    }
+
+    [Fact]
+    public async Task After_three_failures_the_error_is_reported()
+    {
+        var (tenant, channel) = await SeedAsync();
+        var handler = PairingReadyHandler()
+            .On("POST /session/pairphone", HttpStatusCode.BadRequest, WuzapiTestSupport.Error(400, "could not pair"));
+        var (service, db) = NewService(tenant.Id, handler);
+        await using var dbScope = db;
+
+        var result = await service.RequestPairingCodeAsync(channel.Id, "22961000000");
+
+        Assert.Null(result.Code);
+        Assert.Equal("could not pair", result.Error);
+        Assert.Equal(3, handler.Requests.Count(r => r.Path == "/session/pairphone"));
+    }
+
+    [Fact]
+    public async Task An_already_connected_channel_gets_no_code()
+    {
+        var (tenant, channel) = await SeedAsync();
+        var handler = new FakeWuzapiHandler()
+            .On("GET /session/status", HttpStatusCode.OK, WuzapiTestSupport.Ok("""{"connected":true,"loggedIn":true}"""))
+            .On("POST /webhook", HttpStatusCode.OK, WuzapiTestSupport.Ok())
+            .On("POST /session/hmac/config", HttpStatusCode.OK, WuzapiTestSupport.Ok())
+            .On("POST /session/connect", HttpStatusCode.Conflict, WuzapiTestSupport.Error(409, "already connected"));
+        var (service, db) = NewService(tenant.Id, handler);
+        await using var dbScope = db;
+
+        var result = await service.RequestPairingCodeAsync(channel.Id, "22961000000");
+
+        Assert.Null(result.Code);
+        Assert.Equal("Ce canal est déjà connecté.", result.Error);
+        Assert.False(handler.Called("POST /session/pairphone"));
+    }
+
+    [Fact]
+    public async Task A_response_without_a_code_is_an_error()
+    {
+        var (tenant, channel) = await SeedAsync();
+        var handler = PairingReadyHandler().On("POST /session/pairphone", HttpStatusCode.OK, WuzapiTestSupport.Ok());
+        var (service, db) = NewService(tenant.Id, handler);
+        await using var dbScope = db;
+
+        var result = await service.RequestPairingCodeAsync(channel.Id, "22961000000");
+
+        Assert.Null(result.Code);
+        Assert.NotNull(result.Error);
+    }
+
+    [Fact]
+    public async Task Another_tenant_cannot_request_a_code()
+    {
+        var (_, channel) = await SeedAsync();
+        var other = await _db.SeedTenantAsync("B");
+        var handler = PairingReadyHandler();
+        var (service, db) = NewService(other.Id, handler);
+        await using var dbScope = db;
+
+        var result = await service.RequestPairingCodeAsync(channel.Id, "22961000000");
+
+        Assert.Equal("Canal introuvable.", result.Error);
+        Assert.Empty(handler.Requests);
+    }
+}
+
+public class PairingPhoneNumberTests
+{
+    [Theory]
+    [InlineData("22961000000", "22961000000")]
+    [InlineData("+22961000000", "22961000000")]
+    [InlineData("+229 61 00 00 00", "22961000000")]
+    [InlineData("(229) 61-00-00-00", "22961000000")]
+    [InlineData("  229.61.00.00.00 ", "22961000000")]
+    public void Common_formats_are_normalised_to_digits(string input, string expected)
+    {
+        Assert.True(PairingPhoneNumber.TryNormalize(input, out var digits));
+        Assert.Equal(expected, digits);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("abc")]
+    [InlineData("2296100000a")]
+    [InlineData("1234567")]            // trop court
+    [InlineData("1234567890123456")]   // trop long (> 15 chiffres)
+    [InlineData("229+61000000")]       // « + » seulement au début
+    [InlineData("22961000000@s.whatsapp.net")]
+    public void Invalid_input_is_refused(string? input)
+    {
+        Assert.False(PairingPhoneNumber.TryNormalize(input, out var digits));
+        Assert.Equal(string.Empty, digits);
+    }
+}
+
 public class WuzapiChannelConnectorTests
 {
     private static (WuzapiChannelConnector Connector, FakeWuzapiHandler Handler) Build(

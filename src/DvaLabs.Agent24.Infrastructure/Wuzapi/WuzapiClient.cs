@@ -84,6 +84,14 @@ public sealed class WuzapiClient(HttpClient http, IOptions<WuzapiOptions> option
         response.EnsureSuccess();
     }
 
+    /// <summary>Code de jumelage pour lier le numéro sans scanner de QR code. <paramref name="phone"/> : chiffres uniquement, avec l'indicatif du pays.</summary>
+    public async Task<string> PairPhoneAsync(string token, string phone, CancellationToken ct)
+    {
+        var response = (await SendAsync(HttpMethod.Post, "/session/pairphone", token, new { Phone = phone }, ct)).EnsureSuccess();
+        return response.Data.Str("LinkingCode")
+            ?? throw new WuzapiException(response.StatusCode, "Wuzapi n'a pas renvoyé de code de jumelage.");
+    }
+
     public async Task DisconnectAsync(string token, CancellationToken ct) =>
         (await SendAsync(HttpMethod.Post, "/session/disconnect", token, null, ct)).EnsureSuccess();
 

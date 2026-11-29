@@ -22,6 +22,7 @@ internal static class WuzapiTestSupport
             TypingDelayBaseMs = 0,
             TypingDelayPerCharMs = 0,
             TypingDelayMaxMs = 0,
+            PairingRetryDelayMs = 0,
         };
         configure?.Invoke(options);
         return MsOptions.Create(options);
@@ -41,6 +42,7 @@ public sealed record RecordedRequest(string Method, string Path, string Body, st
 internal sealed class FakeWuzapiHandler : HttpMessageHandler
 {
     private readonly Dictionary<string, (HttpStatusCode Status, string Body)> _routes = new();
+    private readonly Dictionary<string, Queue<(HttpStatusCode Status, string Body)>> _sequences = new();
 
     public List<RecordedRequest> Requests { get; } = [];
     public bool Unreachable { get; set; }
@@ -48,6 +50,13 @@ internal sealed class FakeWuzapiHandler : HttpMessageHandler
     public FakeWuzapiHandler On(string route, HttpStatusCode status, string body)
     {
         _routes[route] = (status, body);
+        return this;
+    }
+
+    /// <summary>Réponses successives pour une route (la première requête reçoit la première, etc.) ; ensuite, la route normale.</summary>
+    public FakeWuzapiHandler OnSequence(string route, params (HttpStatusCode Status, string Body)[] responses)
+    {
+        _sequences[route] = new Queue<(HttpStatusCode Status, string Body)>(responses);
         return this;
     }
 
@@ -73,9 +82,11 @@ internal sealed class FakeWuzapiHandler : HttpMessageHandler
             RawHeader(request, "token"), RawHeader(request, "Authorization")));
 
         var key = $"{request.Method.Method} {request.RequestUri.AbsolutePath}";
-        var (status, content) = _routes.TryGetValue(key, out var route)
-            ? route
-            : (HttpStatusCode.NotFound, WuzapiTestSupport.Error(404, "not found"));
+        var (status, content) = _sequences.TryGetValue(key, out var queue) && queue.Count > 0
+            ? queue.Dequeue()
+            : _routes.TryGetValue(key, out var route)
+                ? route
+                : (HttpStatusCode.NotFound, WuzapiTestSupport.Error(404, "not found"));
 
         return new HttpResponseMessage(status) { Content = new StringContent(content, Encoding.UTF8, "application/json") };
     }

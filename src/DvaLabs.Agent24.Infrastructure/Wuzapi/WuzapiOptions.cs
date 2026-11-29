@@ -19,6 +19,11 @@ public sealed class WuzapiOptions
     /// <summary>Adresse de l'application vue DEPUIS Wuzapi (ex. http://host.docker.internal:5080 en dev).</summary>
     public string WebhookBaseUrl { get; set; } = string.Empty;
 
+    /// <summary>
+    /// Le code de jumelage n'est demandé qu'une fois la connexion établie : on réessaie quelques fois, avec cette pause (ms).
+    /// </summary>
+    public int PairingRetryDelayMs { get; set; } = 1000;
+
     /// <summary>Plafond d'envois par canal et par minute (anti-bannissement).</summary>
     public int MaxSendsPerMinute { get; set; } = 20;
 

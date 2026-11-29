@@ -15,8 +15,8 @@ Chaque étape livre un zip incrémental, buildable et testé (`dotnet build`, `d
 
 ## Suivi de l'étape 2 (Wuzapi)
 
-Livré : `WuzapiClient`, `WuzapiChannelConnector`, `WuzapiChannelSessionService`, endpoint `POST /webhooks/wuzapi/{channelId}`, entité `InboundEvent` (+ migration `AddInboundEvent` à générer), page `/channels`, 70 tests environ.
-Reste à valider sur Codespaces : build et tests verts ; migration générée ; QR affiché et scanné avec un numéro de test ; premier webhook réel reçu (vérifier la casse du JSON) ; `host.docker.internal` joignable depuis le conteneur Wuzapi ; image `asternic/wuzapi:latest` confirmée.
+Livré : appairage par QR code **et** par code de jumelage (`/session/pairphone`), `WuzapiClient`, `WuzapiChannelConnector`, `WuzapiChannelSessionService`, endpoint `POST /webhooks/wuzapi/{channelId}`, entité `InboundEvent` (+ migration `AddInboundEvent` à générer), page `/channels`, 70 tests environ.
+Reste à valider sur Codespaces : build et tests verts ; migration générée ; QR affiché et scanné avec un numéro de test (✅ QR affiché) ; jumelage par code testé avec un vrai téléphone ; premier webhook réel reçu (vérifier la casse du JSON) ; `host.docker.internal` joignable depuis le conteneur Wuzapi ; image `asternic/wuzapi:latest` confirmée.
 Hors périmètre de l'étape 2 (voulu) : création des Contact / Conversation / Message (étape 3), envoi depuis l'inbox (étape 3), prise de main sur message sortant du téléphone `IsFromMe` (étape 6).
 
 ## Hors MVP (itérations suivantes)

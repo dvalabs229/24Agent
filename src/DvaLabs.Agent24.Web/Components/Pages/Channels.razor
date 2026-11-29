@@ -37,7 +37,7 @@
             <span class="badge @StatusClass(row.Status)">@StatusLabel(row.Status)</span>
         </header>
 
-        @if (row.Status == ChannelStatus.Pairing)
+        @if (row.Status == ChannelStatus.Pairing && row.PairCode is null)
         {
             @if (row.Qr is not null)
             {
@@ -48,6 +48,26 @@
             {
                 <p><em>Préparation du QR code…</em></p>
             }
+        }
+
+        @if (row.PairCode is not null && row.Status != ChannelStatus.Connected)
+        {
+            <div class="pair-code" aria-live="polite">
+                <span class="code">@FormatCode(row.PairCode)</span>
+                <p>Sur le téléphone : WhatsApp &gt; Appareils connectés &gt; Associer un appareil &gt; <strong>Associer avec le numéro de téléphone</strong>, puis saisissez ce code. Il n'est valable que peu de temps.</p>
+                <button type="button" class="secondary" @onclick="() => row.PairCode = null">Revenir au QR code</button>
+            </div>
+        }
+
+        @if (row.Status != ChannelStatus.Connected && row.PairCode is null)
+        {
+            <form class="pair-form" @onsubmit="() => PairAsync(row)">
+                <label>Ou lier avec un code, sans scanner
+                    <input type="tel" inputmode="tel" autocomplete="off" @bind="row.PairPhone" @bind:event="oninput"
+                           placeholder="Numéro avec indicatif, ex. 22961000000" />
+                </label>
+                <button type="submit" class="secondary" disabled="@busy">Obtenir un code</button>
+            </form>
         }
 
         @if (!string.IsNullOrEmpty(row.Error))
@@ -77,6 +97,13 @@
     .channel-card button, .auth-form button { font:inherit; font-weight:600; padding:10px 14px; border:0; border-radius:8px; background:var(--accent); color:var(--accent-fg); cursor:pointer; }
     .channel-card button.secondary { background:transparent; color:var(--fg); border:1px solid var(--border); }
     .channel-card button:disabled, .auth-form button:disabled { opacity:.5; cursor:default; }
+    .pair-code { display:flex; flex-direction:column; gap:12px; }
+    .pair-code .code { font:600 2rem ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing:.15em; text-align:center; padding:12px; border:1px dashed var(--border); border-radius:8px; }
+    .pair-form { display:flex; flex-direction:column; gap:8px; }
+    .pair-form label { display:flex; flex-direction:column; gap:4px; font-size:.9rem; }
+    .pair-form input { font:inherit; padding:10px 12px; border:1px solid var(--border); border-radius:8px; background:var(--bg); color:var(--fg); }
+    .pair-form button { align-self:flex-start; font:inherit; font-weight:600; padding:10px 14px; border-radius:8px; cursor:pointer; background:transparent; color:var(--fg); border:1px solid var(--border); }
+    .pair-form button:disabled { opacity:.5; cursor:default; }
     .badge { font-size:.8rem; padding:2px 10px; border-radius:999px; border:1px solid var(--border); }
     .badge.ok { border-color:#16a34a; color:#16a34a; }
     .badge.wait { border-color:#d97706; color:#d97706; }
@@ -90,6 +117,8 @@
         public ChannelStatus Status { get; set; }
         public string? Qr { get; set; }
         public string? Error { get; set; }
+        public string PairPhone { get; set; } = string.Empty;
+        public string? PairCode { get; set; }
     }
 
     private readonly List<Row> rows = [];
@@ -186,6 +215,14 @@
         }, () => pageError = "Impossible de créer le canal.");
     }
 
+    private Task PairAsync(Row row) => RunExclusiveAsync(async () =>
+    {
+        var result = await SessionService.RequestPairingCodeAsync(row.Id, row.PairPhone, cts.Token);
+        row.PairCode = result.Code;
+        row.Error = result.Error;
+        if (result.Code is not null) row.Status = ChannelStatus.Pairing;
+    }, () => row.Error = "Action impossible pour le moment.");
+
     private Task StartAsync(Row row) => RunSessionActionAsync(row, () => SessionService.StartAsync(row.Id, cts.Token));
     private Task DisconnectAsync(Row row) => RunSessionActionAsync(row, () => SessionService.DisconnectAsync(row.Id, cts.Token));
     private Task LogoutAsync(Row row) => RunSessionActionAsync(row, () => SessionService.LogoutAsync(row.Id, cts.Token));
@@ -223,6 +260,13 @@
         row.Status = state.Status;
         row.Qr = state.QrCodeDataUri;
         row.Error = state.Error;
+        if (state.Status == ChannelStatus.Connected) row.PairCode = null;
+    }
+
+    private static string FormatCode(string code)
+    {
+        var clean = new string(code.Where(char.IsLetterOrDigit).ToArray()).ToUpperInvariant();
+        return clean.Length == 8 ? $"{clean[..4]}-{clean[4..]}" : code;
     }
 
     private static string StatusLabel(ChannelStatus status) => status switch
