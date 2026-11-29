@@ -37,7 +37,7 @@ Wuzapi ──webhook──▶ API (/webhooks/wuzapi/{channelId})
             Worker (BackgroundService)
               - verrou : 1 traitement à la fois par conversation
               - si Mode != Agent → ne répond pas
-              - construit le contexte : historique + extraits de la base de connaissance
+              - construit le contexte : prompt fixe + historique ; lit l'entreprise par outils (IKnowledgeReader)
               - ILlmClient.CompleteAsync (tool calling)
               - exécute les outils (validés côté serveur)
               - IChannelConnector.SendTextAsync
@@ -62,13 +62,15 @@ Wuzapi ──webhook──▶ API (/webhooks/wuzapi/{channelId})
 
 ## Base de connaissance
 
-- Texte/FAQ découpés en morceaux, embeddings dans **pgvector** (même base PostgreSQL).
-- Modèle d'embeddings et dimension stockés avec chaque morceau. Même modèle en dev et en prod (Voyage AI).
-- Données factuelles (prix, stocks) : tables structurées, jamais via la recherche sémantique.
+- **Deux sources de vérité en tables** (ADR-012) : le **catalogue** (produits et services : prix, disponibilité, stock facultatif) et les **paramètres** de l'entreprise (identité, ton, devise, fuseau, livraison, paiement, politiques, règles, horaires, questions fréquentes). Saisis dans l'application ; une modification = un `UPDATE`.
+- **Pas de fiche stockée à part, pas de versionnement** : chaque information existe à un seul endroit.
+- **L'agent lit par outils** (`IKnowledgeReader`) : `search_products`, `get_product`, `get_section`, `is_open_now`. Prix et stock lus en direct ; les horaires et les dates sont calculés par le code.
+- **Embeddings et pgvector reportés** (ADR-005 amendée) : le contrat `IEmbeddingGenerator` reste disponible, non utilisé au MVP.
 
 ## Agent
 
-- Prompt système stable en premier, contexte variable à la fin (compatible prompt caching).
+- Prompt système stable en premier, contexte variable à la fin (compatible prompt caching). Contenu fixe minimal : identité de l'entreprise en une phrase, ton, règles, liste des sections disponibles. Le reste est lu par outils.
+- Question sans réponse : l'agent escalade **et enregistre la question**, pour que l'entreprise complète ses informations.
 - Modes de conversation : `Agent`, `Human`, `Paused`. Un message envoyé par le responsable bascule en `Human`.
 - Escalade (`NeedsAttention`) : question hors base, demande d'un humain, ton tendu.
 - Limites : plafond de tokens par tenant, suivi du coût par message.

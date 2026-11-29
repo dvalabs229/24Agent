@@ -14,8 +14,9 @@ Format court : contexte → décision → conséquences.
 ## ADR-004 — Stratégie LLM
 **Décision :** contrat `ILlmClient`. Dev : OpenRouter (`nvidia/nemotron-3.5-super-vl:free`) via client compatible OpenAI. Prod : Claude (Anthropic). Choix par configuration. **Conséquences :** prompts validés sur les deux modèles via un jeu de conversations de référence ; pas de données réelles en dev ; gestion des 429 ; `FakeLlmClient` pour les tests ; prompt structuré pour le caching (partie stable d'abord).
 
-## ADR-005 — Embeddings
-**Décision :** `IEmbeddingGenerator`, Voyage AI en dev et en prod (même modèle). Vecteurs dans pgvector ; modèle et dimension stockés par morceau. **Conséquences :** changer de modèle impose une ré-indexation complète.
+## ADR-005 — Embeddings (amendée : reportés)
+**Décision d'origine :** `IEmbeddingGenerator`, Voyage AI en dev et en prod (même modèle), vecteurs dans pgvector.
+**Amendement (étape 4) :** les embeddings sont **reportés**, pas abandonnés. Pour le MVP, la connaissance de l'entreprise tient dans des tables lues par outils (ADR-012) : pas de découpage de textes, pas de fournisseur d'embeddings, pas de ré-indexation. Le contrat `IEmbeddingGenerator` et les options Voyage restent dans le code, inutilisés. À reconsidérer si un client a un volume de texte trop grand pour des tables et la recherche plein texte de PostgreSQL. Si on y revient : modèle et dimension stockés par morceau, changement de modèle = ré-indexation complète.
 
 ## ADR-006 — Multi-tenant par colonne `TenantId`
 **Décision :** base partagée, query filters EF Core, RLS PostgreSQL en filet de sécurité. **Conséquences :** simple à opérer ; tests d'isolation obligatoires.
@@ -55,3 +56,15 @@ Format court : contexte → décision → conséquences.
 - **Affichage des heures** : fuseau de configuration `Ui:TimeZone` (Africa/Lagos par défaut), à remplacer par un fuseau par tenant.
 - **Tests sous SQLite** : les `DateTimeOffset` y sont stockés en entier (convertisseur appliqué uniquement avec ce fournisseur) pour pouvoir les trier ; PostgreSQL garde `timestamptz`.
 **Conséquences :** latence d'affichage ≤ 1 s environ ; médias non gérés (message vide, « Pièce jointe ») ; l'agent (étape 5) se branchera sur le même traitement après la création du message.
+
+## ADR-012 — Connaissance de l'entreprise : tables lues par outils, une seule source de vérité (étape 4)
+**Contexte :** pour répondre, l'agent doit connaître l'entreprise : informations générales peu changeantes (à propos, politiques, FAQ) et informations dynamiques (produits, prix, stock, horaires). Les embeddings ont été écartés pour le MVP (ADR-005 amendée) : recherche par similarité non déterministe, complexité, et un passage pertinent non remonté ne se voit pas. Une fiche texte unique lue en entier fait exploser le coût dès qu'elle grossit. L'entreprise est accompagnée par DVA Labs pour remplir sa base : la saisie guidée n'est pas un risque du MVP.
+**Décisions :**
+- **Deux sources de vérité en tables, saisies dans l'application :** le **catalogue** (produits et services) et les **paramètres** (identité, ton, devise, fuseau, livraison, paiement, politiques, règles, horaires, questions fréquentes). Une modification = un `UPDATE`.
+- **Pas de table « fiche entreprise » ni de versionnement.** Une fiche stockée copierait des informations déjà présentes : le jour où un chemin de code oublie de la mettre à jour (import, correction directe, bug), l'agent annonce un faux prix. La « fiche » est ce que l'agent lit dans les tables au moment de répondre. Un cache mémoire vidé à l'enregistrement pourra être ajouté si la lecture devient lente, sans changer la structure. Un historique des informations lues par l'agent pourra être enregistré avec chaque réponse si on a besoin de comprendre une mauvaise réponse.
+- **Prix et stock ne sont jamais recopiés dans un texte** (FAQ, description) : lus en direct dans le catalogue.
+- **Pas de variantes.** Un produit décliné (pointures, couleurs) = autant de lignes de catalogue ; le nom du produit sert à retrouver la bonne. Quantité de stock facultative (un service n'a pas de stock suivi).
+- **Lecture par outils via `IKnowledgeReader`**, interface unique réutilisée par tous les outils (`search_products`, `get_product`, `get_section`, `is_open_now`). Les horaires et les dates sont calculés par le code, jamais par le modèle. Chaque appel d'outil est une requête de plus au modèle (délai, tokens) : le coût à surveiller vient du nombre d'allers-retours autant que de la taille du contexte.
+- **Prompt minimal fixe** : identité en une phrase, ton, règles, liste des sections disponibles. C'est la seule partie imposée au modèle, parce qu'il doit la respecter à chaque réponse sans avoir à la demander. Le reste est lu à la demande.
+**Risque principal :** un modèle faible (Nemotron en dev) peut ne pas appeler l'outil et répondre de tête, donc inventer ; Claude le fait moins, sans garantie. Réponse : le jeu de conversations de référence (étape 5) mesure ce comportement sur les deux modèles ; si besoin, les deux ou trois informations les plus demandées passent dans le prompt fixe.
+**Conséquences :** étape 4 allégée (pas de fournisseur d'embeddings) ; l'entité `KnowledgeItem` du MVP initial est remplacée par le catalogue et les paramètres (à retirer au zip 4a) ; le fuseau horaire devient un paramètre de l'entreprise et remplace `Ui:TimeZone` ; la question restée sans réponse est enregistrée à l'escalade pour que l'entreprise complète ses informations (étape 5).

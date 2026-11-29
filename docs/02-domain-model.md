@@ -9,13 +9,18 @@ Toutes les entités sauf `Tenant` héritent de `TenantEntity` (`TenantId` obliga
 | **Contact** | Client final sur un canal | ChannelId, ExternalId, DisplayName |
 | **Conversation** | Fil d'échanges avec un contact | Mode (Agent/Human/Paused), NeedsAttention, AttentionReason, LastMessageAt |
 | **Message** | Un message du fil | Direction, Sender (Customer/Agent/Human/System), Text, ExternalMessageId, Status |
-| **KnowledgeItem** | Entrée de base de connaissance | Title, Content, IsActive |
+| **KnowledgeItem** | *À retirer au zip 4a* : remplacé par le catalogue et les paramètres (ADR-012) | Title, Content, IsActive |
 | **InboundEvent** | Événement reçu d'un canal, enregistré avant traitement (outbox) | ChannelId, EventType, ExternalMessageId, Payload (message normalisé), ReceivedAt, ProcessedAt |
 
 ## Ajouts prévus (étapes suivantes)
 
 - **User / rôles** (ASP.NET Core Identity) rattachés à un tenant.
-- **KnowledgeChunk** : morceau d'un KnowledgeItem, `Embedding` (pgvector), `EmbeddingModel`, `EmbeddingDimensions`.
+- **CatalogItem** (étape 4a) : produit ou service de l'entreprise. Nom, description, type (produit/service), catégorie facultative, prix, devise, disponible, quantité en stock facultative. Une ligne par article, sans variantes.
+- **CompanyProfile** (étape 4b) : une ligne par entreprise. Nom affiché, à propos, ton de l'agent, devise, fuseau horaire, livraison, paiement, politiques, règles « ne jamais promettre ».
+- **OpeningHours** (étape 4b) : plages d'ouverture par jour de la semaine (plusieurs plages possibles par jour).
+- **FaqEntry** (étape 4b) : question, réponse, ordre.
+- **UnansweredQuestion** (étape 5) : question à laquelle l'agent n'a pas su répondre, rattachée à la conversation, pour que l'entreprise complète ses informations.
+- *Abandonné pour le MVP* : `KnowledgeChunk` et les embeddings (ADR-005 amendée).
 - **LlmUsage** : tokens entrée/sortie/cache par message et par tenant.
 - **ActivityLog** : journal d'audit (qui a pris la main, qui a modifié la base de connaissance).
 
