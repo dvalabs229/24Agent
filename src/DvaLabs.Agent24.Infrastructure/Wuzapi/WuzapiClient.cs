@@ -10,7 +10,7 @@ public sealed class WuzapiException(HttpStatusCode statusCode, string message) :
     public HttpStatusCode StatusCode { get; } = statusCode;
 }
 
-/// <summary>Enveloppe de réponse Wuzapi : { code, success, data, error }.</summary>
+/// <summary>Réponse Wuzapi. Enveloppe habituelle : { code, success, data, error } ; certaines routes répondent sans enveloppe.</summary>
 public sealed record WuzapiResponse(HttpStatusCode StatusCode, bool Success, JsonElement? Data, string? Error)
 {
     public static WuzapiResponse Parse(HttpStatusCode status, string body)
@@ -21,8 +21,10 @@ public sealed record WuzapiResponse(HttpStatusCode StatusCode, bool Success, Jso
             JsonElement? root = doc.RootElement.Clone();
             var data = root.Prop("data");
             var error = root.Str("error");
-            var success = root.Prop("success") is JsonElement s && s.ValueKind == JsonValueKind.True;
-            return new WuzapiResponse(status, success && (int)status < 300, data, error);
+            // Toutes les routes Wuzapi n'utilisent pas la même enveloppe : certaines (ex. /session/hmac/config) répondent
+            // 200 avec { "Details": "..." } sans champ « success ». Succès = statut 2xx et pas de « success: false » explicite.
+            var explicitFailure = root.Prop("success") is JsonElement s && s.ValueKind == JsonValueKind.False;
+            return new WuzapiResponse(status, (int)status < 300 && !explicitFailure, data, error);
         }
         catch (JsonException)
         {

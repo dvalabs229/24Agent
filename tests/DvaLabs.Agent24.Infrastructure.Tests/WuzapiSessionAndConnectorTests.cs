@@ -176,7 +176,7 @@ public sealed class WuzapiChannelSessionServiceTests : IDisposable
         var handler = new FakeWuzapiHandler()
             .On("GET /session/status", HttpStatusCode.OK, WuzapiTestSupport.Ok(StatusOff))
             .On("POST /webhook", HttpStatusCode.OK, WuzapiTestSupport.Ok())
-            .On("POST /session/hmac/config", HttpStatusCode.OK, WuzapiTestSupport.Ok())
+            .On("POST /session/hmac/config", HttpStatusCode.OK, WuzapiTestSupport.HmacSavedBody)
             .On("POST /session/connect", HttpStatusCode.OK, WuzapiTestSupport.Ok());
         var (service, db) = NewService(tenant.Id, handler);
         await using var dbScope = db;
@@ -196,7 +196,7 @@ public sealed class WuzapiChannelSessionServiceTests : IDisposable
         var handler = new FakeWuzapiHandler()
             .On("GET /session/status", HttpStatusCode.OK, WuzapiTestSupport.Ok(StatusLoggedIn))
             .On("POST /webhook", HttpStatusCode.OK, WuzapiTestSupport.Ok())
-            .On("POST /session/hmac/config", HttpStatusCode.OK, WuzapiTestSupport.Ok())
+            .On("POST /session/hmac/config", HttpStatusCode.OK, WuzapiTestSupport.HmacSavedBody)
             .On("POST /session/connect", HttpStatusCode.Conflict, WuzapiTestSupport.Error(409, "already connected"));
         var (service, db) = NewService(tenant.Id, handler);
         await using var dbScope = db;
@@ -286,7 +286,7 @@ public sealed class WuzapiPairingCodeTests : IDisposable
         .On("GET /session/status", HttpStatusCode.OK, WuzapiTestSupport.Ok("""{"connected":true,"loggedIn":false}"""))
         .On("GET /session/qr", HttpStatusCode.OK, WuzapiTestSupport.Ok("""{"QRCode":"data:image/png;base64,AAAA"}"""))
         .On("POST /webhook", HttpStatusCode.OK, WuzapiTestSupport.Ok())
-        .On("POST /session/hmac/config", HttpStatusCode.OK, WuzapiTestSupport.Ok())
+        .On("POST /session/hmac/config", HttpStatusCode.OK, WuzapiTestSupport.HmacSavedBody)
         .On("POST /session/connect", HttpStatusCode.OK, WuzapiTestSupport.Ok());
 
     [Fact]
@@ -364,7 +364,7 @@ public sealed class WuzapiPairingCodeTests : IDisposable
         var handler = new FakeWuzapiHandler()
             .On("GET /session/status", HttpStatusCode.OK, WuzapiTestSupport.Ok("""{"connected":true,"loggedIn":true}"""))
             .On("POST /webhook", HttpStatusCode.OK, WuzapiTestSupport.Ok())
-            .On("POST /session/hmac/config", HttpStatusCode.OK, WuzapiTestSupport.Ok())
+            .On("POST /session/hmac/config", HttpStatusCode.OK, WuzapiTestSupport.HmacSavedBody)
             .On("POST /session/connect", HttpStatusCode.Conflict, WuzapiTestSupport.Error(409, "already connected"));
         var (service, db) = NewService(tenant.Id, handler);
         await using var dbScope = db;

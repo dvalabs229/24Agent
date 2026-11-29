@@ -121,3 +121,54 @@ public class SendRateLimiterTests
         Assert.True(limiter.TryAcquire("canal-b"));
     }
 }
+
+public class WuzapiResponseTests
+{
+    [Fact]
+    public void The_usual_envelope_is_a_success()
+    {
+        var response = WuzapiResponse.Parse(System.Net.HttpStatusCode.OK, WuzapiTestSupport.Ok("{\"connected\":true}"));
+
+        Assert.True(response.Success);
+        Assert.NotNull(response.Data);
+    }
+
+    [Fact]
+    public void A_200_without_envelope_is_a_success()
+    {
+        // Cas réel : POST /session/hmac/config
+        var response = WuzapiResponse.Parse(System.Net.HttpStatusCode.OK, WuzapiTestSupport.HmacSavedBody);
+
+        Assert.True(response.Success);
+        Assert.Null(response.Error);
+        response.EnsureSuccess(); // ne lève pas
+    }
+
+    [Fact]
+    public void An_explicit_success_false_is_a_failure_even_with_a_200()
+    {
+        var response = WuzapiResponse.Parse(System.Net.HttpStatusCode.OK, "{\"success\":false,\"error\":\"boom\"}");
+
+        Assert.False(response.Success);
+        var ex = Assert.Throws<WuzapiException>(() => { response.EnsureSuccess(); });
+        Assert.Equal("boom", ex.Message);
+    }
+
+    [Theory]
+    [InlineData(System.Net.HttpStatusCode.Unauthorized)]
+    [InlineData(System.Net.HttpStatusCode.BadRequest)]
+    [InlineData(System.Net.HttpStatusCode.InternalServerError)]
+    public void Error_statuses_are_failures_even_without_a_success_field(System.Net.HttpStatusCode status)
+    {
+        var response = WuzapiResponse.Parse(status, "{\"Details\":\"quelque chose\"}");
+
+        Assert.False(response.Success);
+    }
+
+    [Fact]
+    public void A_non_json_body_follows_the_status()
+    {
+        Assert.True(WuzapiResponse.Parse(System.Net.HttpStatusCode.OK, "OK").Success);
+        Assert.False(WuzapiResponse.Parse(System.Net.HttpStatusCode.BadGateway, "Bad Gateway").Success);
+    }
+}

@@ -33,6 +33,9 @@ internal static class WuzapiTestSupport
 
     public static string Ok(string dataJson = "{}") => $$"""{"code":200,"data":{{dataJson}},"success":true}""";
 
+    /// <summary>Réponse réelle de /session/hmac/config : 200 sans enveloppe { code, success, data } (constaté en test réel).</summary>
+    public const string HmacSavedBody = "{\"Details\":\"HMAC configuration saved successfully\"}";
+
     public static string Error(int code, string message) => $$"""{"code":{{code}},"error":"{{message}}","success":false}""";
 }
 
