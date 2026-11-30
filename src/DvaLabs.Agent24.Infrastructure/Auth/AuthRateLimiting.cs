@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Threading.RateLimiting;
 using DvaLabs.Agent24.Infrastructure.Options;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.DependencyInjection;
@@ -19,7 +20,7 @@ public static class AuthRateLimiting
     /// <summary>Enregistre le limiteur ; à compléter par <c>app.UseRateLimiter()</c> après UseForwardedHeaders.</summary>
     public static IServiceCollection AddAgent24RateLimiter(this IServiceCollection services)
     {
-        services.AddRateLimiter(_ => { });
+        services.AddRateLimiter();
         // Configuration par IOptions : les seuils viennent de la section « AuthLimits ».
         services.AddOptions<RateLimiterOptions>()
             .Configure<IOptions<AuthLimitsOptions>>((rate, limits) => Configure(rate, limits.Value));
