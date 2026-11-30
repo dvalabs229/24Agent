@@ -50,8 +50,12 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRo
 
         builder.Entity<Tenant>(e => e.Property(x => x.Name).HasMaxLength(200).IsRequired());
 
-        builder.Entity<ApplicationUser>()
-            .HasOne<Tenant>().WithMany().HasForeignKey(u => u.TenantId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<ApplicationUser>(e =>
+        {
+            e.Property(x => x.FullName).HasMaxLength(ApplicationUser.FullNameMaxLength);
+            e.Property(x => x.TermsVersion).HasMaxLength(ApplicationUser.TermsVersionMaxLength);
+            e.HasOne<Tenant>().WithMany().HasForeignKey(u => u.TenantId).OnDelete(DeleteBehavior.Restrict);
+        });
 
         builder.Entity<Channel>(e =>
         {

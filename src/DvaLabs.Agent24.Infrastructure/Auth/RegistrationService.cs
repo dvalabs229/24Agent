@@ -37,7 +37,8 @@ public sealed class RegistrationService(AppDbContext db, UserManager<Application
         {
             await tx.RollbackAsync(ct);
             db.Entry(tenant).State = EntityState.Detached;
-            return RegistrationResult.Failure(result.Errors.Select(e => e.Description).ToArray());
+            // Distinct : le nom d'utilisateur est l'adresse e-mail, Identity signale donc deux fois le même doublon.
+            return RegistrationResult.Failure(result.Errors.Select(e => e.Description).Distinct().ToArray());
         }
 
         await tx.CommitAsync(ct);

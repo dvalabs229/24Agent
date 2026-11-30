@@ -1,3 +1,4 @@
+using DvaLabs.Agent24.Application.Auth;
 using DvaLabs.Agent24.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
@@ -19,10 +20,37 @@ public static class AuthSetup
     public static void ConfigureIdentity(IdentityOptions options)
     {
         options.User.RequireUniqueEmail = true;
-        options.Password.RequiredLength = 10;
+
+        // Politique de mot de passe (ADR-015) : les valeurs viennent de PasswordRules, source unique. Ce que ces options
+        // ne savent pas exprimer (une lettre quelle que soit la casse, longueur maximale, mots courants) passe par les
+        // validateurs enregistrés dans AddAgent24IdentityCore. Majuscule et minuscule ne sont volontairement pas exigées.
+        options.Password.RequiredLength = PasswordRules.MinLength;
+        options.Password.RequireDigit = true;
+        options.Password.RequireNonAlphanumeric = true;
+        options.Password.RequireUppercase = false;
+        options.Password.RequireLowercase = false;
+
         options.Lockout.MaxFailedAccessAttempts = 5;
         options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(10);
-        options.SignIn.RequireConfirmedAccount = false; // à activer avec l'envoi d'e-mails
+
+        // Un compte doit être activé (adresse e-mail confirmée) avant de pouvoir se connecter. La migration A3.1 marque les
+        // comptes existants comme confirmés pour ne bloquer personne ; l'activation par code arrive avec A3.2.
+        options.SignIn.RequireConfirmedAccount = true;
+    }
+
+    /// <summary>
+    /// Identity sans cookie : options, rôles, stores EF, messages français et validateurs de mot de passe. Partagé par
+    /// l'application et les tests, pour qu'ils exercent exactement la même configuration.
+    /// </summary>
+    public static IdentityBuilder AddAgent24IdentityCore(this IServiceCollection services)
+    {
+        return services.AddIdentityCore<ApplicationUser>(ConfigureIdentity)
+            // Avant les stores : sans type de rôle connu, EF enregistre un store d'utilisateurs sans prise en charge des rôles.
+            .AddRoles<IdentityRole<Guid>>()
+            .AddEntityFrameworkStores<AppDbContext>()
+            .AddErrorDescriber<FrenchIdentityErrorDescriber>()
+            .AddPasswordValidator<LetterPasswordValidator>()
+            .AddPasswordValidator<PasswordPolicyValidator>();
     }
 
     public static IServiceCollection AddAgent24Auth(this IServiceCollection services)
@@ -36,8 +64,7 @@ public static class AuthSetup
 
         services.AddAgent24DataProtection();
 
-        services.AddIdentityCore<ApplicationUser>(ConfigureIdentity)
-            .AddEntityFrameworkStores<AppDbContext>()
+        services.AddAgent24IdentityCore()
             .AddSignInManager()
             .AddClaimsPrincipalFactory<TenantClaimsPrincipalFactory>();
 
