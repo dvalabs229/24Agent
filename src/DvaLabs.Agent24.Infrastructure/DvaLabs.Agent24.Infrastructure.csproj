@@ -3,6 +3,7 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
     <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" />
+    <PackageReference Include="MailKit" />
     <ProjectReference Include="..\DvaLabs.Agent24.Application\DvaLabs.Agent24.Application.csproj" />
   </ItemGroup>
 </Project>

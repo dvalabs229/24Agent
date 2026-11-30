@@ -4,6 +4,7 @@ using DvaLabs.Agent24.Infrastructure.Catalog;
 using DvaLabs.Agent24.Infrastructure.Channels;
 using DvaLabs.Agent24.Infrastructure.Inbox;
 using DvaLabs.Agent24.Infrastructure.Knowledge;
+using DvaLabs.Agent24.Infrastructure.Mailing;
 using DvaLabs.Agent24.Infrastructure.Options;
 using DvaLabs.Agent24.Infrastructure.Persistence;
 using DvaLabs.Agent24.Infrastructure.Settings;
@@ -23,6 +24,7 @@ public static class DependencyInjection
         services.AddOptions<LlmOptions>().Bind(configuration.GetSection(LlmOptions.SectionName));
         services.AddOptions<EmbeddingOptions>().Bind(configuration.GetSection(EmbeddingOptions.SectionName));
         services.AddOptions<WuzapiOptions>().Bind(configuration.GetSection(WuzapiOptions.SectionName));
+        services.AddOptions<EmailOptions>().Bind(configuration.GetSection(EmailOptions.SectionName));
 
         var connectionString = configuration.GetConnectionString("Default");
         if (string.IsNullOrWhiteSpace(connectionString))
@@ -60,6 +62,9 @@ public static class DependencyInjection
 
         // Paramètres de l'entreprise (identité, ton, horaires, FAQ) : écrans de l'application.
         services.AddScoped<ICompanySettingsService, CompanySettingsService>();
+
+        // E-mail : SMTP (Brevo en production, Mailpit en développement). Sans état : singleton.
+        services.AddSingleton<IEmailSender, SmtpEmailSender>();
 
         // Prochains zips : clients LLM / embeddings.
         return services;

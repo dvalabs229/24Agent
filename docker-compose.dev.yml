@@ -36,6 +36,18 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
 
+  mailpit:
+    # Faux serveur SMTP de développement : capture tous les e-mails (aucun n'est réellement envoyé).
+    # SMTP sur 1025 (sans authentification), interface web sur 8025.
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    environment:
+      MP_MAX_MESSAGES: "500"
+      TZ: Africa/Porto-Novo
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+
 volumes:
   pgdata:
   wuzapidata:
