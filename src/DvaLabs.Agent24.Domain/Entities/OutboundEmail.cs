@@ -76,8 +76,9 @@ public sealed class OutboundEmail : Entity
     public void RecordFailure(string error, DateTimeOffset at, int maxAttempts, TimeSpan retryDelay)
     {
         EnsurePending();
+        var cause = Shorten(error); // valider avant de modifier : un échec ne doit rien laisser à moitié changé
         Attempts++;
-        LastError = Shorten(error);
+        LastError = cause;
         if (Attempts >= maxAttempts)
             GiveUp(at);
         else
@@ -88,8 +89,9 @@ public sealed class OutboundEmail : Entity
     public void Abandon(string error, DateTimeOffset at)
     {
         EnsurePending();
+        var cause = Shorten(error);
         Attempts++;
-        LastError = Shorten(error);
+        LastError = cause;
         GiveUp(at);
     }
 

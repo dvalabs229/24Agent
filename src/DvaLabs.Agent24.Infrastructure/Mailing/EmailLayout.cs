@@ -93,7 +93,7 @@ internal static class EmailLayout
 
         // Carte de contenu.
         sb.Append("<tr><td style=\"background-color:#FFFFFF;border:1px solid ").Append(Border)
-          .Append(";border-radius:16px;padding:40px 32px;font-family:").Append(Font).Append(";color:").Append(Dark).Append(";\">\n");
+          .Append(";border-top:4px solid ").Append(Amber).Append(";border-radius:16px;padding:40px 32px;font-family:").Append(Font).Append(";color:").Append(Dark).Append(";\">\n");
         sb.Append("<h1 style=\"margin:0 0 20px 0;font-family:").Append(Font)
           .Append(";font-size:24px;line-height:30px;font-weight:700;color:").Append(Dark).Append(";\">")
           .Append(Encode(content.Heading)).Append("</h1>\n");
