@@ -1,13 +1,16 @@
 @page "/login"
+@layout AuthLayout
 @using System.ComponentModel.DataAnnotations
+@using DvaLabs.Agent24.Web.Components.Auth
 @using DvaLabs.Agent24.Infrastructure.Auth
 @using Microsoft.AspNetCore.Identity
 @inject SignInManager<ApplicationUser> SignInManager
 @inject NavigationManager Navigation
 
-<PageTitle>Connexion - 24Agent</PageTitle>
+<PageTitle>@AuthMessages.LoginPageTitle</PageTitle>
 
-<h1>Connexion</h1>
+<AuthCard>
+<h1>@AuthMessages.LoginTitle</h1>
 
 <EditForm Model="Input" FormName="login" method="post" OnValidSubmit="HandleValidSubmit" class="auth-form">
     <DataAnnotationsValidator />
@@ -17,20 +20,21 @@
         <p class="error">@error</p>
     }
 
-    <label>Adresse e-mail
+    <label>@AuthMessages.EmailLabel
         <InputText type="email" @bind-Value="Input.Email" autocomplete="username" />
     </label>
     <ValidationMessage For="() => Input.Email" class="error" />
 
-    <label>Mot de passe
+    <label>@AuthMessages.PasswordLabel
         <InputText type="password" @bind-Value="Input.Password" autocomplete="current-password" />
     </label>
     <ValidationMessage For="() => Input.Password" class="error" />
 
-    <button type="submit">Se connecter</button>
+    <button type="submit">@AuthMessages.LoginSubmit</button>
 </EditForm>
 
-<p>Pas encore de compte ? <a href="/register">Créer un espace</a></p>
+<p class="auth-card__footer">@AuthMessages.NoAccountYet <a href="/register">@AuthMessages.CreateAccount</a></p>
+</AuthCard>
 
 @code {
     private string? error;
@@ -55,8 +59,8 @@
         }
 
         error = result.IsLockedOut
-            ? "Compte temporairement verrouillé. Réessayez dans quelques minutes."
-            : "E-mail ou mot de passe incorrect.";
+            ? AuthMessages.LoginLockedOut
+            : AuthMessages.LoginInvalidCredentials;
     }
 
     // Évite les redirections ouvertes : uniquement des chemins locaux.
@@ -65,11 +69,11 @@
 
     private sealed class LoginInput
     {
-        [Required(ErrorMessage = "L'adresse e-mail est obligatoire.")]
-        [EmailAddress(ErrorMessage = "Adresse e-mail invalide.")]
+        [Required(ErrorMessage = AuthMessages.EmailRequired)]
+        [EmailAddress(ErrorMessage = AuthMessages.EmailInvalid)]
         public string Email { get; set; } = "";
 
-        [Required(ErrorMessage = "Le mot de passe est obligatoire.")]
+        [Required(ErrorMessage = AuthMessages.PasswordRequired)]
         public string Password { get; set; } = "";
     }
 }

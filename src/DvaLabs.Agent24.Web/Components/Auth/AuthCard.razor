@@ -1,0 +1,8 @@
+@* Colonne du formulaire : largeur maximale d'environ 440 px, centrée (voir auth.css). *@
+<div class="auth-card">
+    @ChildContent
+</div>
+
+@code {
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

@@ -11,7 +11,7 @@ Chaque étape livre un zip incrémental, buildable et testé (`dotnet build`, `d
 | 4a | **Catalogue** ✅ | Produits et services propres à l'entreprise (une ligne chacun, pas de variantes) : ajout, modification, recherche, interrupteur « disponible », stock facultatif ; isolation par tenant testée ; lecture via `IKnowledgeReader` (recherche et détail) |
 | 4b | **Paramètres de l'entreprise** ✅ | Fiche d'identité, ton, devise, fuseau, livraison, paiement, politiques, règles « ne jamais promettre » ; horaires par jour ; questions fréquentes ; écrans mobiles par section avec Enregistrer ; lecture via `IKnowledgeReader` (sections, horaires, ouverture à un instant donné) ; le fuseau de l'entreprise remplace `Ui:TimeZone` |
 | 5 | **Agent** | Réponse automatique en lisant l'entreprise par outils (`IKnowledgeReader`) ; hors base ⇒ escalade **et enregistrement de la question sans réponse** ; pas d'invention ; un seul traitement par conversation ; usage tokens enregistré ; 429/retries gérés ; jeu de conversations de référence rejoué sur Nemotron et Claude |
-| 6 | **Prise de main + alertes + push** | Message du responsable ⇒ agent muet ; alerte visible et notifiée ; PWA installable ; repli si push indisponible |
+| 6 | **Prise de main + alertes + push** | Message du responsable ⇒ agent muet ; alerte visible et notifiée ; notifications push **via l'application mobile native** (PWA abandonnée, ADR-002 amendée) ; repli si push indisponible |
 | 7 | **Journal, limites, coûts** | Audit des actions ; plafond d'usage par tenant ; coût LLM par tenant visible |
 
 ## Suivi de l'étape 2 (Wuzapi)
@@ -71,3 +71,7 @@ Commandes/devis/factures, paiements (MoMo, Stripe…), rendez-vous, génération
 
 - Zips incrémentaux à dézipper à la racine du dépôt, message de commit suggéré à chaque fois.
 - Le build chez le développeur fait foi ; en cas d'erreur, on colle la sortie.
+
+## Refonte visuelle et modules (en cours)
+
+Voir `05-refonte-authentification.md` (plan A0 à A6 du module Authentification, détail de la livraison A1) et les ADR-015 et ADR-016. Les autres modules suivront le même découpage une fois l'authentification livrée.

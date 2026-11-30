@@ -1,0 +1,69 @@
+/*
+ * Tokens de design 24Agent (ADR-016) : source unique des valeurs visuelles.
+ * Valeurs échantillonnées sur les maquettes (connexion, logo).
+ *
+ * Chargé AVANT app.css : app.css redéfinit encore --danger (et d'autres variables
+ * génériques) pour les modules non refondus, et doit continuer à gagner pour eux.
+ * Les pages d'authentification utilisent donc --brand-danger, jamais --danger,
+ * tant que app.css est chargé.
+ */
+:root {
+  /* --- Marque (primitives) --- */
+  --brand-dark: #0F1419;
+  --brand-cream: #F7F1E6;
+  --brand-amber: #FFB224;
+  --brand-rust: #9A3412;          /* liens secondaires sur fond crème */
+  --brand-danger: #B42318;
+  --danger: var(--brand-danger);  /* alias demandé ; voir la note ci-dessus */
+  --bubble-dark: #1D262E;         /* bulle « client » du panneau de démonstration */
+
+  /* --- Neutres dérivés de la marque --- */
+  --ink-muted: #4B4538;           /* texte secondaire et icônes sur crème */
+  --on-dark-muted: #C9C3B6;       /* sous-titre sur fond sombre */
+  --on-dark-faint: #A8A294;       /* méta (« Agent · 02:14 · 4 s ») sur fond sombre */
+  --ring-track: #2B2F32;          /* anneau et cercles décoratifs sur fond sombre */
+  --field-bg: #FFFFFF;
+  --field-border: #CDBFA6;
+  --field-placeholder: #757575;
+
+  /* --- Rôles sémantiques (point d'entrée d'un futur thème sombre de la console) --- */
+  --surface-page: var(--brand-cream);
+  --surface-inverse: var(--brand-dark);
+  --text-default: var(--brand-dark);
+  --text-muted: var(--ink-muted);
+  --text-inverse: var(--brand-cream);
+  --text-accent: var(--brand-amber);
+  --link-secondary: var(--brand-rust);
+  --focus-ring: var(--brand-dark);
+
+  /* --- Typographie --- */
+  --font-display: "Space Grotesk", "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-body: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+
+  /* --- Rayons --- */
+  --radius-sm: 8px;
+  --radius-field: 10px;           /* champs de saisie */
+  --radius-button: 14px;
+  --radius-bubble: 20px;
+  --radius-pill: 999px;
+
+  /* --- Ombres --- */
+  --shadow-button: 0 10px 24px -10px rgba(15, 20, 25, 0.45);
+
+  /* --- Espacements (échelle de 4 px) --- */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+  --space-14: 3.5rem;
+  --space-16: 4rem;
+
+  /* --- Dimensions communes --- */
+  --field-height: 3.125rem;       /* 50 px dans la maquette ; ≥ 48 px pour le tactile */
+  --button-height: 3.375rem;
+  --auth-card-max: 27.5rem;       /* ≈ 440 px */
+}

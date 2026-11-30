@@ -1,0 +1,27 @@
+@* Panneau sombre du split-screen. Masqué sous 960 px par auth.css (display: none).
+   Les bulles sont une démonstration statique : elles sont cachées aux lecteurs d'écran. *@
+<aside class="auth-showcase" aria-label="@AuthMessages.ShowcaseLabel">
+    <svg class="auth-showcase__rings" viewBox="-520 -520 1040 1040" aria-hidden="true" focusable="false">
+        <circle class="auth-showcase__dial" r="480" />
+        <circle class="auth-showcase__ring" r="346" />
+        <circle class="auth-showcase__ring" r="226" />
+    </svg>
+
+    <div class="auth-showcase__brand">
+        <Logo Variant="LogoVariant.Dark" Size="44" />
+    </div>
+
+    <div class="auth-showcase__body">
+        <p class="auth-showcase__title">
+            <span class="auth-showcase__lead">@AuthMessages.ShowcaseTitleLead</span>
+            <span class="auth-showcase__accent">@AuthMessages.ShowcaseTitleAccent</span>
+        </p>
+        <p class="auth-showcase__subtitle">@AuthMessages.ShowcaseSubtitle</p>
+    </div>
+
+    <div class="auth-showcase__demo" aria-hidden="true">
+        <p class="auth-bubble auth-bubble--customer">@AuthMessages.DemoCustomerMessage</p>
+        <p class="auth-bubble auth-bubble--agent">@AuthMessages.DemoAgentMessage</p>
+        <p class="auth-showcase__meta">@AuthMessages.DemoAgentMeta</p>
+    </div>
+</aside>

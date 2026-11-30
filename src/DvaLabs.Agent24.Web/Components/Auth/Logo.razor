@@ -1,0 +1,25 @@
+@* Logo 24Agent en SVG intégré (ADR-016). Le texte utilise Space Grotesk, chargée par fonts.css :
+   pas de requête externe, et le texte reste sélectionnable et net à toute taille.
+   Couleurs identiques à wwwroot/brand/*.svg (les attributs de présentation n'acceptent pas les variables CSS). *@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 236 64" width="@Width" height="@Size" role="img" aria-label="@AuthMessages.BrandName" focusable="false" @attributes="Attributes">
+    <circle cx="32" cy="30" r="26" fill="#FFB224" />
+    <path d="M13 47 7 60 25 53z" fill="#FFB224" />
+    <circle cx="32" cy="30" r="12" fill="none" stroke="#0F1419" stroke-width="4.5" />
+    <path d="M32 18a12 12 0 0 0 0 24z" fill="#0F1419" />
+    <text x="76" y="44" font-family="'Space Grotesk',Inter,Arial,sans-serif" font-size="34" font-weight="700" fill="@TextFill"><tspan fill="#FFB224">24</tspan>Agent</text>
+</svg>
+
+@code {
+    /// <summary>Dark : texte crème pour fond sombre. Light : texte sombre pour fond clair.</summary>
+    [Parameter] public LogoVariant Variant { get; set; } = LogoVariant.Dark;
+
+    /// <summary>Hauteur d'affichage en pixels ; la largeur suit les proportions du logo (236 × 64).</summary>
+    [Parameter] public int Size { get; set; } = 40;
+
+    /// <summary>Attributs HTML supplémentaires (class, etc.).</summary>
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? Attributes { get; set; }
+
+    private int Width => (int)Math.Round(Size * 236d / 64d);
+
+    private string TextFill => Variant == LogoVariant.Dark ? "#F7F1E6" : "#0F1419";
+}

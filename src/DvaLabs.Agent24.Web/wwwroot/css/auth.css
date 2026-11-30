@@ -1,0 +1,291 @@
+/*
+ * Pages d'authentification (ADR-009, ADR-016) : SSR statique, HTML et CSS maison.
+ * Chargé après app.css : tout est préfixé « auth- » ou limité à .auth-layout pour ne
+ * rien changer aux autres modules, et les règles génériques d'app.css (liens, champs,
+ * .error, mode sombre du système) sont neutralisées ici, la marque étant fixe.
+ */
+
+/* Fond crème jusque derrière la barre d'état et le rebond de défilement (repli : sans :has, le fond d'app.css). */
+html:has(.auth-layout),
+body:has(.auth-layout) {
+  background: var(--surface-page);
+  color-scheme: light;
+}
+
+.auth-layout {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  background: var(--surface-page);
+  color: var(--text-default);
+  color-scheme: light;
+  font-family: var(--font-body);
+  font-size: 1rem;
+  line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+}
+
+.auth-layout a {
+  color: inherit;
+}
+
+.auth-layout :focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* ---------- Colonne du formulaire ---------- */
+
+.auth-column {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  /* Marges de sécurité (encoche, barre de geste) en plus des marges de mise en page. */
+  padding-top: max(var(--space-5), env(safe-area-inset-top));
+  padding-right: max(var(--space-5), env(safe-area-inset-right));
+  padding-bottom: max(var(--space-6), env(safe-area-inset-bottom));
+  padding-left: max(var(--space-5), env(safe-area-inset-left));
+}
+
+.auth-column__brand {
+  display: flex;
+  padding-block: var(--space-2);
+}
+
+.auth-column__brand svg {
+  display: block;
+}
+
+.auth-column__main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding-block: var(--space-8);
+}
+
+.auth-card {
+  width: 100%;
+  max-width: var(--auth-card-max);
+  margin-inline: auto;
+}
+
+.auth-card h1 {
+  margin: 0 0 var(--space-6);
+  font-family: var(--font-display);
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  color: var(--text-default);
+}
+
+.auth-card__footer {
+  margin: var(--space-5) 0 0;
+  text-align: center;
+  color: var(--text-muted);
+}
+
+.auth-card__footer a {
+  color: var(--text-default);
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+/*
+ * Formulaire de connexion : habillage PROVISOIRE du balisage actuel de Login.razor
+ * (A1.1). Il disparaît avec les composants de formulaire de la livraison A1.2.
+ */
+.auth-card .auth-form {
+  gap: var(--space-5);
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+
+.auth-card .auth-form label {
+  gap: var(--space-2);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--text-default);
+}
+
+.auth-card .auth-form input {
+  width: 100%;
+  min-height: var(--field-height);
+  padding: 0 var(--space-4);
+  font: inherit;
+  font-weight: 400;
+  color: var(--text-default);
+  background: var(--field-bg);
+  border: 1px solid var(--field-border);
+  border-radius: var(--radius-field);
+}
+
+.auth-card .auth-form input::placeholder {
+  color: var(--field-placeholder);
+}
+
+.auth-card .auth-form button {
+  min-height: var(--button-height);
+  margin-top: var(--space-1);
+  font-family: var(--font-display);
+  font-size: 1.0625rem;
+  font-weight: 600;
+  color: var(--text-inverse);
+  background: var(--surface-inverse);
+  border-radius: var(--radius-button);
+  box-shadow: var(--shadow-button);
+}
+
+.auth-card .error {
+  color: var(--brand-danger);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+/* ---------- Panneau de présentation (≥ 960 px uniquement) ---------- */
+
+.auth-showcase {
+  display: none;
+}
+
+@media (min-width: 960px) {
+  .auth-layout {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .auth-column {
+    padding-inline: var(--space-10);
+  }
+
+  .auth-column__brand {
+    display: none; /* le logo vit alors dans le panneau sombre */
+  }
+
+  .auth-column__main {
+    justify-content: center;
+  }
+
+  .auth-showcase {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: var(--space-8);
+    overflow: hidden; /* l'anneau est rogné par le bord */
+    padding: var(--space-14) clamp(2rem, 4.45vw, 4rem) var(--space-14);
+    background: var(--surface-inverse);
+    color: var(--text-inverse);
+  }
+
+  /* Tout le contenu passe au-dessus de l'anneau décoratif. */
+  .auth-showcase > :not(.auth-showcase__rings) {
+    position: relative;
+    z-index: 1;
+  }
+
+  .auth-showcase__brand svg {
+    display: block;
+  }
+
+  .auth-showcase__body {
+    margin-block: auto; /* centré entre le logo et les bulles */
+  }
+
+  .auth-showcase__title {
+    max-width: 10.5em;
+    margin: 0;
+    font-family: var(--font-display);
+    /* 3,6 vw = 52 px sur la maquette (1440 px) ; borné pour les petits et très grands écrans. */
+    font-size: clamp(2.25rem, 3.6vw, 4rem);
+    font-weight: 700;
+    line-height: 1.1;
+    letter-spacing: -0.01em;
+  }
+
+  .auth-showcase__lead,
+  .auth-showcase__accent {
+    display: block;
+  }
+
+  .auth-showcase__accent {
+    color: var(--text-accent);
+  }
+
+  .auth-showcase__subtitle {
+    max-width: 35rem;
+    margin: var(--space-4) 0 0;
+    font-size: 1.0625rem;
+    line-height: 1.5;
+    color: var(--on-dark-muted);
+  }
+
+  .auth-showcase__demo {
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+    width: min(100%, 25rem);
+  }
+
+  .auth-bubble {
+    margin: 0;
+    padding: var(--space-3) var(--space-4);
+    font-size: 0.875rem;
+    line-height: 1.2;
+    border-radius: var(--radius-bubble);
+  }
+
+  .auth-bubble--customer {
+    background: var(--bubble-dark);
+    color: var(--text-inverse);
+  }
+
+  .auth-bubble--agent {
+    background: var(--brand-amber);
+    color: var(--brand-dark);
+    border-bottom-right-radius: 4px;
+  }
+
+  .auth-showcase__meta {
+    margin: -0.25rem 0 0;
+    font-size: 0.8125rem;
+    line-height: 1.2;
+    text-align: right;
+    color: var(--on-dark-faint);
+  }
+
+  /*
+   * Anneau : centre à 84,7 % de la largeur et 88 % de la hauteur du panneau, rayon
+   * extérieur 39 % de sa largeur (valeurs relevées sur la maquette). Le panneau fait
+   * 50 vw : l'SVG (viewBox de 1040 pour un rayon extérieur de 500) mesure donc 40,56 vw.
+   */
+  .auth-showcase__rings {
+    position: absolute;
+    z-index: 0;
+    width: 40.56vw;
+    height: 40.56vw;
+    right: -12.63vw;
+    bottom: calc(12% - 20.28vw);
+    pointer-events: none;
+  }
+
+  /* Anneau de 24 graduations : circonférence 2π·480 ≈ 3015,9 = 24 × 125,66 (trait 120,66 + vide 5). */
+  .auth-showcase__dial {
+    fill: none;
+    stroke: var(--ring-track);
+    stroke-width: 40;
+    stroke-dasharray: 120.66 5;
+    stroke-dashoffset: -2.5; /* un vide centré à 3 h, 12 h, 6 h, 9 h */
+  }
+
+  .auth-showcase__ring {
+    fill: none;
+    stroke: var(--ring-track);
+    stroke-width: 1.5px;
+    vector-effect: non-scaling-stroke; /* trait fin constant, quelle que soit la taille */
+  }
+}
