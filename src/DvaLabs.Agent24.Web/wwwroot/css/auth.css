@@ -3,6 +3,9 @@
  * Chargé après app.css : tout est préfixé « auth- » ou limité à .auth-layout pour ne
  * rien changer aux autres modules, et les règles génériques d'app.css (liens, champs,
  * .error, mode sombre du système) sont neutralisées ici, la marque étant fixe.
+ *
+ * Mobile d'abord : < 960 px = bandeau sombre + feuille crème (maquette mobile) ;
+ * ≥ 960 px = deux moitiés égales (maquette bureau).
  */
 
 /* Fond crème jusque derrière la barre d'état et le rebond de défilement (repli : sans :has, le fond d'app.css). */
@@ -17,6 +20,7 @@ body:has(.auth-layout) {
   min-height: 100dvh;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto 1fr; /* bandeau sombre, puis feuille crème qui remplit le reste */
   background: var(--surface-page);
   color: var(--text-default);
   color-scheme: light;
@@ -35,33 +39,28 @@ body:has(.auth-layout) {
   outline-offset: 2px;
 }
 
-/* ---------- Colonne du formulaire ---------- */
+/* ---------- Colonne du formulaire (feuille crème sur mobile) ---------- */
 
 .auth-column {
+  position: relative;
+  z-index: 1; /* au-dessus de l'anneau décoratif du bandeau */
   display: flex;
   flex-direction: column;
   min-width: 0;
+  margin-top: -2.5rem; /* la feuille recouvre le bas du bandeau : angles arrondis sur fond sombre */
   /* Marges de sécurité (encoche, barre de geste) en plus des marges de mise en page. */
-  padding-top: max(var(--space-5), env(safe-area-inset-top));
-  padding-right: max(var(--space-5), env(safe-area-inset-right));
-  padding-bottom: max(var(--space-6), env(safe-area-inset-bottom));
-  padding-left: max(var(--space-5), env(safe-area-inset-left));
-}
-
-.auth-column__brand {
-  display: flex;
-  padding-block: var(--space-2);
-}
-
-.auth-column__brand svg {
-  display: block;
+  padding-top: var(--space-8);
+  padding-right: max(var(--space-6), env(safe-area-inset-right));
+  padding-bottom: max(var(--space-8), env(safe-area-inset-bottom));
+  padding-left: max(var(--space-6), env(safe-area-inset-left));
+  background: var(--surface-page);
+  border-radius: 2.5rem 2.5rem 0 0;
 }
 
 .auth-column__main {
   flex: 1;
   display: flex;
   flex-direction: column;
-  padding-block: var(--space-8);
 }
 
 .auth-card {
@@ -71,9 +70,9 @@ body:has(.auth-layout) {
 }
 
 .auth-card h1 {
-  margin: 0 0 var(--space-6);
+  margin: 0 0 1.25rem;
   font-family: var(--font-display);
-  font-size: 2rem;
+  font-size: 1.625rem;
   font-weight: 700;
   line-height: 1.1;
   letter-spacing: -0.01em;
@@ -81,7 +80,8 @@ body:has(.auth-layout) {
 }
 
 .auth-card__footer {
-  margin: var(--space-5) 0 0;
+  margin: var(--space-6) 0 0;
+  font-size: 0.875rem;
   text-align: center;
   color: var(--text-muted);
 }
@@ -93,103 +93,388 @@ body:has(.auth-layout) {
   text-underline-offset: 0.15em;
 }
 
-/*
- * Formulaire de connexion : habillage PROVISOIRE du balisage actuel de Login.razor
- * (A1.1). Il disparaît avec les composants de formulaire de la livraison A1.2.
- */
-.auth-card .auth-form {
+/* ---------- Formulaire : pile de champs ---------- */
+
+.auth-stack {
+  display: flex;
+  flex-direction: column;
   gap: var(--space-5);
   margin: 0;
-  padding: 0;
-  background: transparent;
-  border: 0;
-  border-radius: 0;
 }
 
-.auth-card .auth-form label {
-  gap: var(--space-2);
-  font-size: 0.9375rem;
+/* Maquette mobile : champs un peu plus aérés qu'au bureau. */
+.auth-stack > .auth-field + .auth-field {
+  margin-top: 0.375rem;
+}
+
+/* ---------- TextField / PasswordField ---------- */
+
+.auth-field__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: 0.3125rem;
+}
+
+.auth-field__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: 0.875rem;
   font-weight: 600;
+  line-height: 1.3;
   color: var(--text-default);
 }
 
-.auth-card .auth-form input {
+.auth-field__label svg {
+  flex: none;
+  color: var(--text-muted);
+}
+
+/* Emplacement de « Mot de passe oublié ? » (A4). */
+.auth-field__aside {
+  font-size: 0.875rem;
+  line-height: 1.3;
+}
+
+.auth-field__aside a {
+  color: var(--link-secondary);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.auth-field__control {
+  position: relative;
+}
+
+.auth-field__input {
+  display: block;
   width: 100%;
   min-height: var(--field-height);
   padding: 0 var(--space-4);
   font: inherit;
-  font-weight: 400;
+  font-size: 1rem; /* 16 px minimum : évite le zoom automatique d'iOS au focus */
+  line-height: 1.5;
   color: var(--text-default);
   background: var(--field-bg);
   border: 1px solid var(--field-border);
   border-radius: var(--radius-field);
+  -webkit-appearance: none;
+  appearance: none;
 }
 
-.auth-card .auth-form input::placeholder {
+.auth-field__input::placeholder {
   color: var(--field-placeholder);
+  opacity: 1;
 }
 
-.auth-card .auth-form button {
-  min-height: var(--button-height);
-  margin-top: var(--space-1);
-  font-family: var(--font-display);
-  font-size: 1.0625rem;
-  font-weight: 600;
-  color: var(--text-inverse);
-  background: var(--surface-inverse);
-  border-radius: var(--radius-button);
-  box-shadow: var(--shadow-button);
+.auth-field__input:focus-visible {
+  border-color: var(--focus-ring);
 }
 
-.auth-card .error {
-  color: var(--brand-danger);
+/* aria-invalid est posé par InputText ; .invalid par EditContext (repli). */
+.auth-field__input[aria-invalid="true"],
+.auth-field__input.invalid {
+  border-color: var(--brand-danger);
+}
+
+.auth-field__control--trailing .auth-field__input {
+  padding-right: 3.5rem;
+}
+
+.auth-field__error {
+  margin-top: 0.375rem;
   font-size: 0.875rem;
   font-weight: 500;
+  line-height: 1.4;
+  color: var(--brand-danger);
 }
 
-/* ---------- Panneau de présentation (≥ 960 px uniquement) ---------- */
+.auth-field__error p {
+  margin: 0;
+}
 
-.auth-showcase {
+/* Bouton œil : cible de 52 × 50 px ; masqué sans JavaScript (il n'agirait sur rien). */
+.auth-field__toggle {
+  position: absolute;
+  inset-block: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 3.25rem;
+  padding: 0;
+  color: var(--text-muted);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-field);
+  cursor: pointer;
+}
+
+.auth-field__toggle:focus-visible {
+  outline-offset: -4px;
+}
+
+.auth-field__toggle svg {
+  display: block;
+}
+
+.auth-field__toggle .auth-field__eye-off,
+.auth-field__toggle[aria-pressed="true"] .auth-field__eye {
   display: none;
 }
+
+.auth-field__toggle[aria-pressed="true"] .auth-field__eye-off {
+  display: block;
+}
+
+@media (scripting: none) {
+  .auth-field__toggle {
+    display: none;
+  }
+}
+
+/* ---------- PrimaryButton ---------- */
+
+.auth-btn {
+  --btn-hover: #1B232B;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.625rem;
+  width: 100%;
+  min-height: var(--button-height);
+  padding: 0 var(--space-6);
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--text-inverse);
+  background: var(--surface-inverse);
+  border: 0;
+  border-radius: var(--radius-button);
+  box-shadow: var(--shadow-button);
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.auth-btn:hover:not(:disabled) {
+  background: var(--btn-hover);
+}
+
+.auth-btn__arrow {
+  flex: none;
+  color: var(--text-accent);
+}
+
+.auth-btn:disabled {
+  opacity: 0.55;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+/* État « en cours » posé par auth.js. */
+.auth-btn[aria-disabled="true"] {
+  cursor: progress;
+}
+
+.auth-btn.is-busy .auth-btn__arrow {
+  display: none;
+}
+
+.auth-btn.is-busy::after {
+  content: "";
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+  border: 2px solid rgba(255, 178, 36, 0.35);
+  border-top-color: var(--text-accent);
+  border-radius: 50%;
+  animation: auth-spin 0.8s linear infinite;
+}
+
+@keyframes auth-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-btn.is-busy::after {
+    animation: none;
+  }
+}
+
+/* ---------- InlineAlert ---------- */
+
+.auth-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+  padding: 0.75rem var(--space-4);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--text-default);
+  background: #FDEEEC;
+  border: 1px solid var(--brand-danger);
+  border-radius: var(--radius-field);
+}
+
+.auth-alert svg {
+  flex: none;
+  margin-top: 0.0625rem;
+  color: var(--brand-danger);
+}
+
+.auth-alert__text {
+  min-width: 0;
+}
+
+/* ---------- IconBadge ---------- */
+
+.auth-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--badge-size, 4rem);
+  height: var(--badge-size, 4rem);
+  color: var(--text-accent);
+  background: var(--surface-inverse);
+  border-radius: var(--radius-pill);
+}
+
+/* ---------- Bandeau sombre (mobile) / panneau de présentation (bureau) ---------- */
+
+.auth-showcase {
+  --ring-size: clamp(24rem, 110.8vw, 34rem); /* 432 px sur la maquette mobile (390 px) */
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--space-8);
+  overflow: hidden; /* l'anneau est rogné par le bord */
+  min-height: 22rem;
+  min-height: clamp(21rem, 54dvh, 30rem);
+  padding-top: calc(1.875rem + env(safe-area-inset-top, 0px));
+  padding-right: max(var(--space-6), env(safe-area-inset-right));
+  padding-bottom: 4.25rem; /* 2,5 rem recouverts par la feuille crème + respiration */
+  padding-left: max(var(--space-6), env(safe-area-inset-left));
+  background: var(--surface-inverse);
+  color: var(--text-inverse);
+}
+
+/* Tout le contenu passe au-dessus de l'anneau décoratif. */
+.auth-showcase > :not(.auth-showcase__rings) {
+  position: relative;
+  z-index: 1;
+}
+
+.auth-showcase__brand svg {
+  display: block;
+  width: auto;
+  height: 2.25rem;
+  aspect-ratio: 236 / 64;
+}
+
+.auth-showcase__title {
+  max-width: 10.5em;
+  margin: 0;
+  font-family: var(--font-display);
+  /* 8,2 vw = 32 px sur la maquette mobile (390 px). */
+  font-size: clamp(1.75rem, 8.2vw, 2.25rem);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+}
+
+.auth-showcase__lead,
+.auth-showcase__accent {
+  display: block;
+}
+
+.auth-showcase__accent {
+  color: var(--text-accent);
+}
+
+/* Sous-titre et bulles de démonstration : bureau uniquement. */
+.auth-showcase__subtitle,
+.auth-showcase__demo {
+  display: none;
+}
+
+/* Anneau mobile : centre à 89,7 % de la largeur et 100 px du haut (maquette 390 px). */
+.auth-showcase__rings {
+  position: absolute;
+  z-index: 0;
+  width: var(--ring-size);
+  height: var(--ring-size);
+  right: calc(var(--ring-size) * -0.4074);
+  top: calc(var(--ring-size) * -0.2685);
+  pointer-events: none;
+}
+
+/* Anneau de 24 graduations : circonférence 2π·480 ≈ 3015,9 = 24 × 125,66 (trait 120,66 + vide 5). */
+.auth-showcase__dial {
+  fill: none;
+  stroke: var(--ring-track);
+  stroke-width: 40;
+  stroke-dasharray: 120.66 5;
+  stroke-dashoffset: -2.5; /* un vide centré à 3 h, 12 h, 6 h, 9 h */
+}
+
+.auth-showcase__ring {
+  fill: none;
+  stroke: var(--ring-track);
+  stroke-width: 1.5px;
+  vector-effect: non-scaling-stroke; /* trait fin constant, quelle que soit la taille */
+}
+
+/* ---------- Bureau (≥ 960 px) ---------- */
 
 @media (min-width: 960px) {
   .auth-layout {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: 1fr;
   }
 
   .auth-column {
-    padding-inline: var(--space-10);
-  }
-
-  .auth-column__brand {
-    display: none; /* le logo vit alors dans le panneau sombre */
+    margin-top: 0;
+    padding: max(var(--space-5), env(safe-area-inset-top)) var(--space-10) max(var(--space-6), env(safe-area-inset-bottom));
+    border-radius: 0;
   }
 
   .auth-column__main {
     justify-content: center;
+    padding-block: var(--space-8);
+  }
+
+  .auth-card h1 {
+    margin-bottom: 1.375rem;
+    font-size: 2rem;
+  }
+
+  .auth-card__footer {
+    margin-top: 1.125rem;
+  }
+
+  .auth-stack > .auth-field + .auth-field {
+    margin-top: 0;
+  }
+
+  .auth-field__input {
+    font-size: 0.9375rem;
   }
 
   .auth-showcase {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    gap: var(--space-8);
-    overflow: hidden; /* l'anneau est rogné par le bord */
-    padding: var(--space-14) clamp(2rem, 4.45vw, 4rem) var(--space-14);
-    background: var(--surface-inverse);
-    color: var(--text-inverse);
-  }
-
-  /* Tout le contenu passe au-dessus de l'anneau décoratif. */
-  .auth-showcase > :not(.auth-showcase__rings) {
-    position: relative;
-    z-index: 1;
+    min-height: 0;
+    padding: var(--space-14) clamp(2rem, 4.45vw, 4rem);
   }
 
   .auth-showcase__brand svg {
-    display: block;
+    height: 2.75rem;
   }
 
   .auth-showcase__body {
@@ -197,26 +482,12 @@ body:has(.auth-layout) {
   }
 
   .auth-showcase__title {
-    max-width: 10.5em;
-    margin: 0;
-    font-family: var(--font-display);
     /* 3,6 vw = 52 px sur la maquette (1440 px) ; borné pour les petits et très grands écrans. */
     font-size: clamp(2.25rem, 3.6vw, 4rem);
-    font-weight: 700;
-    line-height: 1.1;
-    letter-spacing: -0.01em;
-  }
-
-  .auth-showcase__lead,
-  .auth-showcase__accent {
-    display: block;
-  }
-
-  .auth-showcase__accent {
-    color: var(--text-accent);
   }
 
   .auth-showcase__subtitle {
+    display: block;
     max-width: 35rem;
     margin: var(--space-4) 0 0;
     font-size: 1.0625rem;
@@ -264,28 +535,10 @@ body:has(.auth-layout) {
    * 50 vw : l'SVG (viewBox de 1040 pour un rayon extérieur de 500) mesure donc 40,56 vw.
    */
   .auth-showcase__rings {
-    position: absolute;
-    z-index: 0;
     width: 40.56vw;
     height: 40.56vw;
     right: -12.63vw;
+    top: auto;
     bottom: calc(12% - 20.28vw);
-    pointer-events: none;
-  }
-
-  /* Anneau de 24 graduations : circonférence 2π·480 ≈ 3015,9 = 24 × 125,66 (trait 120,66 + vide 5). */
-  .auth-showcase__dial {
-    fill: none;
-    stroke: var(--ring-track);
-    stroke-width: 40;
-    stroke-dasharray: 120.66 5;
-    stroke-dashoffset: -2.5; /* un vide centré à 3 h, 12 h, 6 h, 9 h */
-  }
-
-  .auth-showcase__ring {
-    fill: none;
-    stroke: var(--ring-track);
-    stroke-width: 1.5px;
-    vector-effect: non-scaling-stroke; /* trait fin constant, quelle que soit la taille */
   }
 }

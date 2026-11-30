@@ -1,0 +1,26 @@
+@* Bouton principal : fond sombre, flèche ambre. Utilisable sans JavaScript ; auth.js ajoute l'état
+   « en cours » à l'envoi (libellé BusyLabel, spinner, double envoi bloqué).
+   disabled = bouton inactif ; l'état « en cours » utilise aria-disabled pour ne pas perdre le focus. *@
+<button @attributes="Attributes" type="@Type" class="auth-btn" disabled="@Disabled"
+        data-auth-submit="@(Type == "submit" ? "" : null)" data-busy-label="@BusyLabel">
+    <span class="auth-btn__label">@ChildContent</span>
+    <svg class="auth-btn__arrow" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+        <path d="M3 12h17" />
+        <path d="m14.5 6.5 5.5 5.5-5.5 5.5" />
+    </svg>
+</button>
+
+@code {
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>« submit » (défaut) ou « button ».</summary>
+    [Parameter] public string Type { get; set; } = "submit";
+
+    [Parameter] public bool Disabled { get; set; }
+
+    /// <summary>Libellé affiché pendant l'envoi (ex. « Connexion en cours… »).</summary>
+    [Parameter] public string? BusyLabel { get; set; }
+
+    /// <summary>Attributs HTML supplémentaires (placés avant les attributs du composant : ceux-ci l'emportent).</summary>
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? Attributes { get; set; }
+}

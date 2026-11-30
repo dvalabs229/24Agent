@@ -1,0 +1,27 @@
+@* Message d'erreur du formulaire (identifiants incorrects, verrouillage…). Rien n'est rendu s'il est vide.
+   role="alert" + aria-live="polite" : annoncé sans interrompre la saisie. L'icône évite que la couleur
+   soit le seul indice. *@
+@if (ChildContent is not null || !string.IsNullOrEmpty(Message))
+{
+    <div class="auth-alert" role="alert" aria-live="polite">
+        <AuthIcon Kind="AuthIconKind.Alert" Size="20" />
+        <div class="auth-alert__text">
+            @if (ChildContent is not null)
+            {
+                @ChildContent
+            }
+            else
+            {
+                @Message
+            }
+        </div>
+    </div>
+}
+
+@code {
+    /// <summary>Texte simple du message.</summary>
+    [Parameter] public string? Message { get; set; }
+
+    /// <summary>Contenu riche (prioritaire sur Message).</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

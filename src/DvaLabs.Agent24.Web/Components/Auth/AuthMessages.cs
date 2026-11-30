@@ -27,6 +27,10 @@ public static class AuthMessages
     public const string LoginSubmit = "Se connecter";
     public const string NoAccountYet = "Pas encore de compte ?";
     public const string CreateAccount = "Créer un compte";
+    public const string EmailPlaceholder = "vous@entreprise.com";
+    public const string PasswordShow = "Afficher le mot de passe";
+    public const string PasswordHide = "Masquer le mot de passe";
+    public const string LoginBusy = "Connexion en cours…";
 
     public const string EmailRequired = "L'adresse e-mail est obligatoire.";
     public const string EmailInvalid = "Adresse e-mail invalide.";

@@ -12,25 +12,19 @@
 <AuthCard>
 <h1>@AuthMessages.LoginTitle</h1>
 
-<EditForm Model="Input" FormName="login" method="post" OnValidSubmit="HandleValidSubmit" class="auth-form">
+@* novalidate : les messages viennent de la validation serveur (français, liés aux champs), pas des bulles du navigateur. *@
+<EditForm Model="Input" FormName="login" method="post" OnValidSubmit="HandleValidSubmit" class="auth-stack" novalidate="novalidate">
     <DataAnnotationsValidator />
 
-    @if (!string.IsNullOrEmpty(error))
-    {
-        <p class="error">@error</p>
-    }
+    <InlineAlert Message="@error" />
 
-    <label>@AuthMessages.EmailLabel
-        <InputText type="email" @bind-Value="Input.Email" autocomplete="username" />
-    </label>
-    <ValidationMessage For="() => Input.Email" class="error" />
+    <TextField @bind-Value="Input.Email" Label="@AuthMessages.EmailLabel" Icon="AuthIconKind.Envelope"
+               Type="email" Autocomplete="username" Placeholder="@AuthMessages.EmailPlaceholder" Required="true"
+               spellcheck="false" autocapitalize="none" />
 
-    <label>@AuthMessages.PasswordLabel
-        <InputText type="password" @bind-Value="Input.Password" autocomplete="current-password" />
-    </label>
-    <ValidationMessage For="() => Input.Password" class="error" />
+    <PasswordField @bind-Value="Input.Password" Label="@AuthMessages.PasswordLabel" Required="true" />
 
-    <button type="submit">@AuthMessages.LoginSubmit</button>
+    <PrimaryButton BusyLabel="@AuthMessages.LoginBusy">@AuthMessages.LoginSubmit</PrimaryButton>
 </EditForm>
 
 <p class="auth-card__footer">@AuthMessages.NoAccountYet <a href="/register">@AuthMessages.CreateAccount</a></p>

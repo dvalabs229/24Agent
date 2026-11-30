@@ -1,0 +1,150 @@
+@using System.Linq.Expressions
+@implements IDisposable
+
+@* Champ de formulaire de l'authentification : icône, libellé, saisie, message d'erreur.
+   Conception : enveloppe autour de InputText (et non une nouvelle classe InputBase), pour garder tel quel
+   le nom de champ SSR, la liaison et la validation du framework. S'utilise comme InputText :
+       <TextField @bind-Value="Input.Email" Label="…" />
+   Les erreurs de validation du champ (DataAnnotations) s'affichent ici, liées à la saisie par
+   aria-describedby ; aria-invalid est posé par InputText. Un <ValidationMessage> séparé reste possible. *@
+
+<div class="auth-field">
+    <div class="auth-field__head">
+        <label class="auth-field__label" for="@InputId">
+            @if (Icon is { } icon)
+            {
+                <AuthIcon Kind="icon" Size="20" />
+            }
+            <span>@Label</span>
+        </label>
+        @if (LabelAside is not null)
+        {
+            <span class="auth-field__aside">@LabelAside</span>
+        }
+    </div>
+
+    <div class="@ControlClass">
+        <InputText @attributes="Attributes"
+                   id="@InputId"
+                   class="auth-field__input"
+                   type="@Type"
+                   autocomplete="@Autocomplete"
+                   placeholder="@Placeholder"
+                   aria-required="@(Required ? "true" : null)"
+                   aria-describedby="@(HasErrors ? ErrorId : null)"
+                   Value="@Value"
+                   ValueChanged="ValueChanged"
+                   ValueExpression="ValueExpression" />
+        @if (Trailing is not null)
+        {
+            @Trailing(InputId)
+        }
+    </div>
+
+    @if (HasErrors)
+    {
+        <div id="@ErrorId" class="auth-field__error">
+            @foreach (var message in Messages)
+            {
+                <p>@message</p>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private EditContext? _subscribedContext;
+    private FieldIdentifier _field;
+    private readonly EventHandler<ValidationStateChangedEventArgs> _onValidationStateChanged;
+
+    public TextField()
+    {
+        _onValidationStateChanged = (_, _) => StateHasChanged();
+    }
+
+    [CascadingParameter] private EditContext? EditContext { get; set; }
+
+    /// <summary>Valeur liée (@bind-Value).</summary>
+    [Parameter] public string? Value { get; set; }
+
+    [Parameter] public EventCallback<string?> ValueChanged { get; set; }
+
+    [Parameter] public Expression<Func<string?>>? ValueExpression { get; set; }
+
+    /// <summary>Libellé visible, associé à la saisie par for/id.</summary>
+    [Parameter] public string Label { get; set; } = "";
+
+    /// <summary>Icône à gauche du libellé (facultative).</summary>
+    [Parameter] public AuthIconKind? Icon { get; set; }
+
+    /// <summary>Type HTML : text, email, password…</summary>
+    [Parameter] public string Type { get; set; } = "text";
+
+    [Parameter] public string? Autocomplete { get; set; }
+
+    [Parameter] public string? Placeholder { get; set; }
+
+    /// <summary>Annonce le champ comme obligatoire (aria-required) ; la vérification reste côté serveur.</summary>
+    [Parameter] public bool Required { get; set; }
+
+    /// <summary>Identifiant de la saisie ; par défaut « auth- » + nom de la propriété liée.</summary>
+    [Parameter] public string? Id { get; set; }
+
+    /// <summary>Contenu à droite de la ligne du libellé (ex. « Mot de passe oublié ? »).</summary>
+    [Parameter] public RenderFragment? LabelAside { get; set; }
+
+    /// <summary>Contenu superposé à droite de la saisie ; reçoit l'identifiant de la saisie (ex. bouton œil).</summary>
+    [Parameter] public RenderFragment<string>? Trailing { get; set; }
+
+    /// <summary>Attributs HTML supplémentaires transmis à la saisie (spellcheck, autocapitalize, maxlength…).</summary>
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? Attributes { get; set; }
+
+    private string InputId => Id ?? "auth-" + _field.FieldName.ToLowerInvariant();
+
+    private string ErrorId => InputId + "-error";
+
+    private string ControlClass => Trailing is null
+        ? "auth-field__control"
+        : "auth-field__control auth-field__control--trailing";
+
+    // Calculés à chaque rendu : toujours à jour, sans état à synchroniser.
+    private IEnumerable<string> Messages =>
+        EditContext?.GetValidationMessages(_field) ?? Array.Empty<string>();
+
+    private bool HasErrors => Messages.Any();
+
+    protected override void OnParametersSet()
+    {
+        if (ValueExpression is null)
+        {
+            throw new InvalidOperationException(
+                $"{nameof(TextField)} doit être lié avec @bind-Value (ou Value, ValueChanged et ValueExpression).");
+        }
+
+        _field = FieldIdentifier.Create(ValueExpression);
+
+        // Re-rendu quand la validation change (après l'envoi du formulaire).
+        if (!ReferenceEquals(EditContext, _subscribedContext))
+        {
+            if (_subscribedContext is not null)
+            {
+                _subscribedContext.OnValidationStateChanged -= _onValidationStateChanged;
+            }
+
+            _subscribedContext = EditContext;
+
+            if (_subscribedContext is not null)
+            {
+                _subscribedContext.OnValidationStateChanged += _onValidationStateChanged;
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        if (_subscribedContext is not null)
+        {
+            _subscribedContext.OnValidationStateChanged -= _onValidationStateChanged;
+        }
+    }
+}

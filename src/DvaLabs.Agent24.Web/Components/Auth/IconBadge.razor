@@ -1,0 +1,21 @@
+@* Pastille ronde sombre, icône ambre (écrans « E-mail envoyé », « Activation », etc.).
+   Décorative par défaut ; renseigner Label si l'icône porte seule une information. *@
+<span class="auth-badge" style="@BadgeStyle" role="@(Label is null ? null : "img")" aria-label="@Label" aria-hidden="@(Label is null ? "true" : null)">
+    <AuthIcon Kind="Icon" Size="IconSize" StrokeWidth="2" />
+</span>
+
+@code {
+    /// <summary>Enveloppe, clé, horloge ou coche selon l'écran.</summary>
+    [Parameter] public AuthIconKind Icon { get; set; } = AuthIconKind.Check;
+
+    /// <summary>Diamètre de la pastille en pixels.</summary>
+    [Parameter] public int Size { get; set; } = 64;
+
+    /// <summary>Texte alternatif (facultatif).</summary>
+    [Parameter] public string? Label { get; set; }
+
+    private string BadgeStyle => $"--badge-size:{Size}px";
+
+    // L'icône occupe la moitié de la pastille.
+    private int IconSize => (int)Math.Round(Size / 2d);
+}

@@ -1,0 +1,55 @@
+@* Icônes de trait en SVG intégré : aucune requête externe, couleur héritée (currentColor).
+   Purement décoratives : le sens est toujours porté par un texte voisin ou un aria-label. *@
+<svg @attributes="Attributes" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="@Size" height="@Size" fill="none" stroke="currentColor" stroke-width="@StrokeWidth" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+    @switch (Kind)
+    {
+        case AuthIconKind.Envelope:
+            <rect x="3" y="5" width="18" height="14" rx="2.5" />
+            <path d="m4.5 8 7.5 5.5L19.5 8" />
+            break;
+        case AuthIconKind.Lock:
+            <rect x="5" y="10.5" width="14" height="10" rx="2.5" />
+            <path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" />
+            break;
+        case AuthIconKind.Key:
+            <circle cx="7.5" cy="15.5" r="4" />
+            <path d="M10.4 12.6 20 3" />
+            <path d="m16 7 3 3" />
+            <path d="m13.5 9.5 2 2" />
+            break;
+        case AuthIconKind.Clock:
+            <circle cx="12" cy="12" r="9" />
+            <path d="M12 7v5.2l3.4 2" />
+            break;
+        case AuthIconKind.Check:
+            <path d="m5 12.5 4.5 4.5L19 7.5" />
+            break;
+        case AuthIconKind.Eye:
+            <path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z" />
+            <circle cx="12" cy="12" r="3" />
+            break;
+        case AuthIconKind.EyeOff:
+            <path d="M10.6 5.6A10.6 10.6 0 0 1 12 5.5c6.4 0 10 6.5 10 6.5a17 17 0 0 1-3.2 3.9M6.3 7.3A16.5 16.5 0 0 0 2 12s3.6 6.5 10 6.5c1.7 0 3.2-.4 4.5-1" />
+            <path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" />
+            <path d="m3 3 18 18" />
+            break;
+        case AuthIconKind.Alert:
+            <circle cx="12" cy="12" r="9.5" />
+            <path d="M12 7.5v5.5" />
+            <path d="M12 16.5h.01" />
+            break;
+    }
+</svg>
+
+@code {
+    [Parameter] public AuthIconKind Kind { get; set; }
+
+    /// <summary>Côté d'affichage en pixels.</summary>
+    [Parameter] public int Size { get; set; } = 20;
+
+    /// <summary>Épaisseur du trait (chaîne : évite toute dépendance à la culture).</summary>
+    [Parameter] public string StrokeWidth { get; set; } = "1.8";
+
+    /// <summary>Attributs HTML supplémentaires (class, etc.).</summary>
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? Attributes { get; set; }
+}

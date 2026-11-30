@@ -65,5 +65,5 @@
   /* --- Dimensions communes --- */
   --field-height: 3.125rem;       /* 50 px dans la maquette ; ≥ 48 px pour le tactile */
   --button-height: 3.375rem;
-  --auth-card-max: 27.5rem;       /* ≈ 440 px */
+  --auth-card-max: 25rem;         /* 400 px : largeur du formulaire relevée sur la maquette */
 }

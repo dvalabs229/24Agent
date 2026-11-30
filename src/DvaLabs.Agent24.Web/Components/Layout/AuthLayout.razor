@@ -2,8 +2,8 @@
 @using DvaLabs.Agent24.Web.Components.Auth
 
 @* Layout des pages d'authentification (ADR-009, ADR-016) : rendu statique, sans composant interactif.
-   ≥ 960 px : deux moitiés égales (panneau sombre + formulaire). En dessous : panneau masqué,
-   logo « Light » en haut, formulaire sur fond crème pleine largeur. *@
+   ≥ 960 px : deux moitiés égales (panneau sombre + formulaire).
+   En dessous (maquette mobile) : bandeau sombre (logo + titre) puis feuille crème aux angles arrondis. *@
 
 <HeadContent>
     @* Polices du premier rendu : évite le clignotement du logo (texte SVG) et du titre. *@
@@ -15,9 +15,6 @@
     <AuthShowcase />
 
     <div class="auth-column">
-        <header class="auth-column__brand">
-            <Logo Variant="LogoVariant.Light" Size="36" />
-        </header>
         <main class="auth-column__main">
             @Body
         </main>
