@@ -3,6 +3,7 @@ using DvaLabs.Agent24.Application.Abstractions;
 using DvaLabs.Agent24.Domain.Common;
 using DvaLabs.Agent24.Domain.Entities;
 using DvaLabs.Agent24.Infrastructure.Auth;
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
@@ -10,7 +11,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace DvaLabs.Agent24.Infrastructure.Persistence;
 
-public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRole<Guid>, Guid>
+public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRole<Guid>, Guid>, IDataProtectionKeyContext
 {
     private static readonly MethodInfo ConfigureTenantEntityMethod =
         typeof(AppDbContext).GetMethod(nameof(ConfigureTenantEntity), BindingFlags.NonPublic | BindingFlags.Instance)!;
@@ -34,6 +35,11 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRo
     public DbSet<FaqEntry> FaqEntries => Set<FaqEntry>();
     /// <summary>Outbox d'e-mails : non tenant (envois avant toute connexion), donc sans filtre de requête.</summary>
     public DbSet<OutboundEmail> OutboundEmails => Set<OutboundEmail>();
+    /// <summary>
+    /// Clés Data Protection (cookie de connexion, jetons, antiforgery) : en base pour survivre aux redémarrages et
+    /// à un déploiement multi-instances. Non tenant (utilisées avant toute connexion), donc sans filtre de requête.
+    /// </summary>
+    public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
     /// <summary>Utilisé par les filtres de requête. Guid.Empty ne correspond à aucune ligne : sans tenant, on ne voit rien.</summary>
     private Guid CurrentTenantId => _tenantContext.TenantId ?? Guid.Empty;

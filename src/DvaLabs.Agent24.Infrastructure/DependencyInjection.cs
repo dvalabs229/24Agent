@@ -25,6 +25,7 @@ public static class DependencyInjection
         services.AddOptions<EmbeddingOptions>().Bind(configuration.GetSection(EmbeddingOptions.SectionName));
         services.AddOptions<WuzapiOptions>().Bind(configuration.GetSection(WuzapiOptions.SectionName));
         services.AddOptions<EmailOptions>().Bind(configuration.GetSection(EmailOptions.SectionName));
+        services.AddOptions<AuthLimitsOptions>().Bind(configuration.GetSection(AuthLimitsOptions.SectionName));
 
         var connectionString = configuration.GetConnectionString("Default");
         if (string.IsNullOrWhiteSpace(connectionString))
@@ -34,6 +35,8 @@ public static class DependencyInjection
         services.AddScoped<ITenantContext>(sp => sp.GetRequiredService<TenantContext>());
         services.AddDbContext<AppDbContext>(o => o.UseNpgsql(connectionString));
         services.AddScoped<IRegistrationService, RegistrationService>();
+        // Limitation des tentatives d'authentification (A2.3) : état en mémoire, donc singleton.
+        services.AddSingleton<IAuthAttemptLimiter, AuthAttemptLimiter>();
 
         // Canaux et WhatsApp (Wuzapi).
         services.AddSingleton(TimeProvider.System);
