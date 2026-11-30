@@ -13,7 +13,7 @@
          À retirer quand le SDK/les paquets amont embarqueront une version >= 10.0.13. -->
     <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.13" />
     <!-- E-mail (SMTP) : MailKit apporte MimeKit en transitif. -->
-    <PackageVersion Include="MailKit" Version="4.14.1" />
+    <PackageVersion Include="MailKit" Version="4.16.0" />
     <!-- Tests -->
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.0" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
