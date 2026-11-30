@@ -32,6 +32,8 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRo
     public DbSet<CompanyProfile> CompanyProfiles => Set<CompanyProfile>();
     public DbSet<OpeningHours> OpeningHours => Set<OpeningHours>();
     public DbSet<FaqEntry> FaqEntries => Set<FaqEntry>();
+    /// <summary>Outbox d'e-mails : non tenant (envois avant toute connexion), donc sans filtre de requête.</summary>
+    public DbSet<OutboundEmail> OutboundEmails => Set<OutboundEmail>();
 
     /// <summary>Utilisé par les filtres de requête. Guid.Empty ne correspond à aucune ligne : sans tenant, on ne voit rien.</summary>
     private Guid CurrentTenantId => _tenantContext.TenantId ?? Guid.Empty;
@@ -90,6 +92,15 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRo
             e.HasIndex(x => new { x.ChannelId, x.ExternalMessageId }).IsUnique();
             // Le worker cherchera les événements non traités.
             e.HasIndex(x => x.ProcessedAt);
+        });
+
+        builder.Entity<OutboundEmail>(e =>
+        {
+            e.Property(x => x.Recipient).HasMaxLength(OutboundEmail.RecipientMaxLength).IsRequired();
+            e.Property(x => x.Subject).HasMaxLength(OutboundEmail.SubjectMaxLength).IsRequired();
+            e.Property(x => x.LastError).HasMaxLength(OutboundEmail.LastErrorMaxLength);
+            // Le worker cherche les e-mails échus (non envoyés, non abandonnés).
+            e.HasIndex(x => x.NextAttemptAt);
         });
 
         builder.Entity<CatalogItem>(e =>

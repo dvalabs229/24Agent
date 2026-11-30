@@ -66,6 +66,11 @@ public static class DependencyInjection
         // E-mail : SMTP (Brevo en production, Mailpit en développement). Sans état : singleton.
         services.AddSingleton<IEmailSender, SmtpEmailSender>();
 
+        // Outbox d'e-mails (A2.2) : les services enfilent, le worker envoie avec reprises ; modèles de messages.
+        services.AddScoped<IEmailOutbox, EmailOutbox>();
+        services.AddHostedService<OutboundEmailWorker>();
+        services.AddSingleton<IEmailTemplates, EmailTemplates>();
+
         // Prochains zips : clients LLM / embeddings.
         return services;
     }

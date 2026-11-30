@@ -21,6 +21,12 @@ public sealed class EmailOptions
     public bool UseStartTls { get; set; } = true;
     /// <summary>Délai réseau court : un relais lent ne doit pas bloquer le worker d'envoi.</summary>
     public int TimeoutSeconds { get; set; } = 15;
+    /// <summary>
+    /// URL absolue et publique du logo PNG des e-mails (les clients de messagerie ne peuvent pas lire un chemin local),
+    /// par exemple https://app.exemple.com/brand/email/24agent-logo-email_3x.png. Vide ou invalide : la marque
+    /// s'écrit en texte. Non vérifiée par Validate : un logo absent ne doit jamais empêcher l'envoi.
+    /// </summary>
+    public string LogoUrl { get; set; } = string.Empty;
 
     public bool HasCredentials => !string.IsNullOrEmpty(User);
 
