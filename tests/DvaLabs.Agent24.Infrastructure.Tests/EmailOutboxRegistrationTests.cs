@@ -2,6 +2,7 @@ using DvaLabs.Agent24.Application.Abstractions;
 using DvaLabs.Agent24.Infrastructure.Mailing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 
 namespace DvaLabs.Agent24.Infrastructure.Tests;
@@ -21,8 +22,18 @@ public class EmailOutboxRegistrationTests
 
         var services = new ServiceCollection();
         services.AddLogging();
+        // Requis par AuthOptionsValidator (hors Development, le secret des codes est obligatoire) : l'application le fournit via l'hôte.
+        services.AddSingleton<IHostEnvironment>(new TestHostEnvironment());
         services.AddInfrastructure(configuration);
         return services.BuildServiceProvider();
+    }
+
+    private sealed class TestHostEnvironment : IHostEnvironment
+    {
+        public string EnvironmentName { get; set; } = Environments.Development;
+        public string ApplicationName { get; set; } = "DvaLabs.Agent24.Tests";
+        public string ContentRootPath { get; set; } = AppContext.BaseDirectory;
+        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
     }
 
     [Fact]

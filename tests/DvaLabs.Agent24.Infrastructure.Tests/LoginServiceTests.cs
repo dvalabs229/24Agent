@@ -1,5 +1,6 @@
 using DvaLabs.Agent24.Application.Abstractions;
 using DvaLabs.Agent24.Application.Auth;
+using Microsoft.EntityFrameworkCore;
 
 namespace DvaLabs.Agent24.Infrastructure.Tests;
 
@@ -79,7 +80,17 @@ public sealed class LoginServiceTests : IDisposable
         for (var i = 0; i < 10; i++)
             await _host.LoginAsync(Email, "Mauvais-mot-de-passe-1!");
 
-        _host.Clock.Advance(TimeSpan.FromMinutes(11)); // durée de verrouillage : 10 minutes
+        // Identity compare la fin du verrouillage à l'horloge système, pas à l'horloge manuelle du test : on la repousse
+        // dans le passé en base, ce qui équivaut à « la durée de verrouillage (10 minutes) est écoulée ».
+        await using (var db = _host.Db.CreateContext(null))
+        {
+            var user = await db.Users.SingleAsync(u => u.Email == Email);
+            Assert.NotNull(user.LockoutEnd); // le compte était bien verrouillé
+            user.LockoutEnd = new DateTimeOffset(2000, 1, 1, 0, 0, 0, TimeSpan.Zero);
+            await db.SaveChangesAsync();
+        }
+
+        _host.Clock.Advance(TimeSpan.FromMinutes(11));
         var (outcome, _) = await _host.LoginAsync(Email, Password);
 
         Assert.Equal(LoginOutcome.Succeeded, outcome);

@@ -227,7 +227,7 @@ public sealed class AccountActivationServiceTests : IDisposable
     [Fact]
     public async Task Verification_is_rate_limited_and_a_refused_call_does_not_consume_the_code()
     {
-        using var host = new AuthTestHost(limits: o => o.Activate = new() { MaxPerIp = 100, MaxPerEmail = 2, WindowSeconds = 900 });
+        using var host = new AuthTestHost(limits: o => o.Activate = new() { MaxPerIp = 100, MaxPerEmail = 2, WindowSeconds = 300 });
         var code = await host.RegisterAndGetCodeAsync();
         var wrong = AuthTestHost.WrongCodeFor(code);
         await host.VerifyAsync(Email, wrong);
@@ -240,8 +240,8 @@ public sealed class AccountActivationServiceTests : IDisposable
         Assert.False((await host.UserAsync(Email)).EmailConfirmed);
         Assert.Null((await host.CodeRowAsync(Email)).ConsumedAt);
 
-        // Une fois la fenêtre passée, le bon code fonctionne.
-        host.Clock.Advance(TimeSpan.FromSeconds(901));
+        // Une fois la fenêtre (5 minutes) passée, le bon code fonctionne : il vaut encore 15 minutes, d'où une fenêtre plus courte.
+        host.Clock.Advance(TimeSpan.FromSeconds(301));
         Assert.True((await host.VerifyAsync(Email, code)).Succeeded);
     }
 
