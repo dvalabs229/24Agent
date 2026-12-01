@@ -27,7 +27,7 @@ public sealed class PendingActivation(
     public static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(30);
 
     /// <summary>Finalité Data Protection : un cookie d'un autre usage (session…) ne s'y déchiffre jamais.</summary>
-    internal const string Purpose = "DvaLabs.Agent24.PendingActivation.v1";
+    public const string Purpose = "DvaLabs.Agent24.PendingActivation.v1";
 
     // Un cookie légitime fait ~200 caractères : au-delà, inutile de tenter un déchiffrement.
     private const int MaxCookieLength = 512;

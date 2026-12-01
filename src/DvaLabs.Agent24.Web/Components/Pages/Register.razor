@@ -50,9 +50,12 @@
 
     <div class="auth-check">
         <label class="auth-check__row">
-            @* value="true" : sans lui un navigateur envoie « on », que la liaison du formulaire ne lirait pas comme un booléen. *@
-            <InputCheckbox @bind-Value="Input.AcceptTerms" class="auth-check__input" value="true"
-                           aria-describedby="@(TermsErrors.Any() ? "auth-terms-error" : null)" />
+            @* Case native lue directement dans le formulaire (voir HandleSubmit) : indépendante de la conversion des booléens
+               par la liaison. Le navigateur envoie « true » quand elle est cochée, rien sinon. *@
+            <input type="checkbox" class="auth-check__input" name="accept_terms" value="true"
+                   checked="@Input.AcceptTerms"
+                   aria-invalid="@(TermsErrors.Any() ? "true" : null)"
+                   aria-describedby="@(TermsErrors.Any() ? "auth-terms-error" : null)" />
             <span class="auth-check__text">
                 @AuthMessages.AcceptTermsBefore<a href="/terms" target="_blank" rel="noopener noreferrer">@AuthMessages.TermsLinkText<span class="auth-sr-only"> @AuthMessages.OpensInNewTab</span></a>@AuthMessages.AcceptTermsBetween<a href="/privacy" target="_blank" rel="noopener noreferrer">@AuthMessages.PrivacyLinkText<span class="auth-sr-only"> @AuthMessages.OpensInNewTab</span></a>@AuthMessages.AcceptTermsAfter
             </span>
@@ -75,6 +78,8 @@
 </AuthCard>
 
 @code {
+    private const string TermsFieldName = "accept_terms";
+
     private EditContext _editContext = default!;
     private ValidationMessageStore _messages = default!;
     private List<string> _serverErrors = [];
@@ -98,6 +103,9 @@
     {
         _messages.Clear();
         _serverErrors = [];
+
+        var form = HttpContextAccessor.HttpContext?.Request;
+        Input.AcceptTerms = form is { HasFormContentType: true } && form.Form[TermsFieldName] == "true";
 
         if (!Validate())
         {

@@ -51,11 +51,11 @@ public sealed class PendingActivationTests
     {
         var (cookie, _) = StartAndReplay();
 
-        Assert.Equal(PendingActivation.CookieName, cookie.Name);
+        Assert.Equal(PendingActivation.CookieName, cookie.Name.ToString());
         Assert.True(cookie.HttpOnly);
         Assert.True(cookie.Secure);
         Assert.Equal("/activate", cookie.Path.ToString());
-        Assert.Equal(SameSiteMode.Lax, cookie.SameSite);
+        Assert.Equal(Microsoft.Net.Http.Headers.SameSiteMode.Lax, cookie.SameSite);
         Assert.Equal(TimeSpan.FromMinutes(30), cookie.MaxAge);
     }
 
@@ -191,7 +191,7 @@ public sealed class PendingActivationTests
         Create(http).Clear();
 
         var cookie = SetCookieHeaderValue.Parse(http.Response.Headers.SetCookie.ToString());
-        Assert.Equal(PendingActivation.CookieName, cookie.Name);
+        Assert.Equal(PendingActivation.CookieName, cookie.Name.ToString());
         Assert.Equal("/activate", cookie.Path.ToString());
         Assert.True(cookie.Expires < T0);
         Assert.True(string.IsNullOrEmpty(cookie.Value.ToString()));
