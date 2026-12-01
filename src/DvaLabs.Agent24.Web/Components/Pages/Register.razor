@@ -2,10 +2,9 @@
 @using System.ComponentModel.DataAnnotations
 @using DvaLabs.Agent24.Application.Abstractions
 @using DvaLabs.Agent24.Infrastructure.Auth
-@using Microsoft.AspNetCore.Identity
+@using Microsoft.AspNetCore.Http
 @inject IRegistrationService Registration
-@inject UserManager<ApplicationUser> UserManager
-@inject SignInManager<ApplicationUser> SignInManager
+@inject IHttpContextAccessor HttpContextAccessor
 @inject NavigationManager Navigation
 
 <PageTitle>Créer un compte - 24Agent</PageTitle>
@@ -19,6 +18,11 @@
     {
         <p class="error">@error</p>
     }
+
+    <label>Nom complet
+        <InputText @bind-Value="Input.FullName" autocomplete="name" />
+    </label>
+    <ValidationMessage For="() => Input.FullName" class="error" />
 
     <label>Nom de l'entreprise
         <InputText @bind-Value="Input.CompanyName" autocomplete="organization" />
@@ -40,6 +44,12 @@
     </label>
     <ValidationMessage For="() => Input.ConfirmPassword" class="error" />
 
+    <label>
+        <InputCheckbox @bind-Value="Input.AcceptTerms" />
+        J'accepte les conditions d'utilisation
+    </label>
+    <ValidationMessage For="() => Input.AcceptTerms" class="error" />
+
     <button type="submit">Créer mon compte</button>
 </EditForm>
 
@@ -53,30 +63,32 @@
     [SupplyParameterFromForm]
     private RegisterInput Input { get => _input ??= new(); set => _input = value; }
 
+    // Version provisoire : l'écran définitif (A3.3) lira la version réelle des CGU.
+    private const string ProvisionalTermsVersion = "A3.2-provisoire";
+
     private async Task HandleValidSubmit()
     {
+        // L'IP sert à la limitation des inscriptions ; sans elle, tous les visiteurs partageraient la même limite.
+        var ip = HttpContextAccessor.HttpContext?.Connection.RemoteIpAddress?.ToString();
         var result = await Registration.RegisterAsync(
-            new RegisterRequest(Input.CompanyName, Input.Email, Input.Password));
+            new RegisterRequest(Input.FullName, Input.CompanyName, Input.Email, Input.Password, ProvisionalTermsVersion), ip);
 
         if (!result.Succeeded)
         {
-            errors = result.Errors;
+            errors = result.Errors.Count > 0 ? result.Errors : new[] { "Trop de tentatives. Réessayez dans quelques minutes." };
             return;
         }
 
-        var user = await UserManager.FindByIdAsync(result.UserId!.Value.ToString());
-        if (user is null)
-        {
-            Navigation.NavigateTo("/login");
-            return;
-        }
-
-        await SignInManager.SignInAsync(user, isPersistent: true);
-        Navigation.NavigateTo("/");
+        // Le compte doit être activé par code avant toute connexion : pas de connexion automatique (l'écran d'activation arrive en A3.3).
+        Navigation.NavigateTo("/login");
     }
 
     private sealed class RegisterInput
     {
+        [Required(ErrorMessage = "Le nom complet est obligatoire.")]
+        [StringLength(200)]
+        public string FullName { get; set; } = "";
+
         [Required(ErrorMessage = "Le nom de l'entreprise est obligatoire.")]
         [StringLength(200)]
         public string CompanyName { get; set; } = "";
@@ -91,5 +103,8 @@
 
         [Compare(nameof(Password), ErrorMessage = "Les mots de passe ne correspondent pas.")]
         public string ConfirmPassword { get; set; } = "";
+
+        [Range(typeof(bool), "true", "true", ErrorMessage = "Vous devez accepter les conditions d'utilisation.")]
+        public bool AcceptTerms { get; set; }
     }
 }

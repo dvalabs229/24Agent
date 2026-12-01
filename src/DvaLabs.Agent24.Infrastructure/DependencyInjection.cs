@@ -26,6 +26,9 @@ public static class DependencyInjection
         services.AddOptions<WuzapiOptions>().Bind(configuration.GetSection(WuzapiOptions.SectionName));
         services.AddOptions<EmailOptions>().Bind(configuration.GetSection(EmailOptions.SectionName));
         services.AddOptions<AuthLimitsOptions>().Bind(configuration.GetSection(AuthLimitsOptions.SectionName));
+        // Section « Auth » (secret des codes, purge) : contrôlée au démarrage, hors Development un secret manquant l'empêche.
+        services.AddSingleton<IValidateOptions<AuthOptions>, AuthOptionsValidator>();
+        services.AddOptions<AuthOptions>().Bind(configuration.GetSection(AuthOptions.SectionName)).ValidateOnStart();
 
         var connectionString = configuration.GetConnectionString("Default");
         if (string.IsNullOrWhiteSpace(connectionString))
@@ -34,7 +37,9 @@ public static class DependencyInjection
         services.AddScoped<TenantContext>();
         services.AddScoped<ITenantContext>(sp => sp.GetRequiredService<TenantContext>());
         services.AddDbContext<AppDbContext>(o => o.UseNpgsql(connectionString));
-        services.AddScoped<IRegistrationService, RegistrationService>();
+        // Inscription, activation par code et connexion (A3.2) ; la purge des comptes jamais activés tourne chaque jour.
+        services.AddAgent24AccountServices();
+        services.AddHostedService<UnactivatedAccountPurger>();
         // Limitation des tentatives d'authentification (A2.3) : état en mémoire, donc singleton.
         services.AddSingleton<IAuthAttemptLimiter, AuthAttemptLimiter>();
 

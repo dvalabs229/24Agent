@@ -35,6 +35,8 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRo
     public DbSet<FaqEntry> FaqEntries => Set<FaqEntry>();
     /// <summary>Outbox d'e-mails : non tenant (envois avant toute connexion), donc sans filtre de requête.</summary>
     public DbSet<OutboundEmail> OutboundEmails => Set<OutboundEmail>();
+    /// <summary>Codes d'activation (hachés) : non tenant (utilisés avant toute connexion), donc sans filtre de requête.</summary>
+    public DbSet<AuthCode> AuthCodes => Set<AuthCode>();
     /// <summary>
     /// Clés Data Protection (cookie de connexion, jetons, antiforgery) : en base pour survivre aux redémarrages et
     /// à un déploiement multi-instances. Non tenant (utilisées avant toute connexion), donc sans filtre de requête.
@@ -111,6 +113,17 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRo
             e.Property(x => x.LastError).HasMaxLength(OutboundEmail.LastErrorMaxLength);
             // Le worker cherche les e-mails échus (non envoyés, non abandonnés).
             e.HasIndex(x => x.NextAttemptAt);
+        });
+
+        builder.Entity<AuthCode>(e =>
+        {
+            e.Property(x => x.CodeHash).HasMaxLength(AuthCode.CodeHashLength).IsRequired();
+            // Jeton de concurrence : deux requêtes parallèles ne peuvent pas consommer le même code (usage unique).
+            e.Property(x => x.ConsumedAt).IsConcurrencyToken();
+            // Un seul code actif par utilisateur et par usage (ADR-015) : un renvoi remplace la ligne.
+            e.HasIndex(x => new { x.UserId, x.Purpose }).IsUnique();
+            // Supprimer un utilisateur supprime ses codes (purge des comptes non activés).
+            e.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 
         builder.Entity<CatalogItem>(e =>

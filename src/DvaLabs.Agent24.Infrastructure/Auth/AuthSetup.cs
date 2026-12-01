@@ -1,3 +1,4 @@
+using DvaLabs.Agent24.Application.Abstractions;
 using DvaLabs.Agent24.Application.Auth;
 using DvaLabs.Agent24.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -34,7 +35,7 @@ public static class AuthSetup
         options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(10);
 
         // Un compte doit être activé (adresse e-mail confirmée) avant de pouvoir se connecter. La migration A3.1 marque les
-        // comptes existants comme confirmés pour ne bloquer personne ; l'activation par code arrive avec A3.2.
+        // comptes existants comme confirmés pour ne bloquer personne ; l'activation se fait par code (A3.2).
         options.SignIn.RequireConfirmedAccount = true;
     }
 
@@ -73,6 +74,22 @@ public static class AuthSetup
             .Configure<IHostEnvironment>((options, env) => ConfigureAuthCookie(options, env.IsDevelopment()));
 
         services.AddAuthorization();
+        return services;
+    }
+
+    /// <summary>
+    /// Services d'inscription, d'activation par code et de connexion (A3.2), partagés par l'application et les tests.
+    /// Suppose enregistrés : AppDbContext, TimeProvider, IAuthAttemptLimiter, IEmailTemplates, IEmailOutbox, AuthOptions
+    /// et Identity (AddAgent24Auth ; LoginService exige SignInManager).
+    /// </summary>
+    public static IServiceCollection AddAgent24AccountServices(this IServiceCollection services)
+    {
+        // Sans état : singleton. Le secret des codes est lu une fois.
+        services.AddSingleton<CodeHasher>();
+        services.AddScoped<ActivationCodeIssuer>();
+        services.AddScoped<IRegistrationService, RegistrationService>();
+        services.AddScoped<IAccountActivationService, AccountActivationService>();
+        services.AddScoped<ILoginService, LoginService>();
         return services;
     }
 
