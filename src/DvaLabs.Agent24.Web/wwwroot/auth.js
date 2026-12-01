@@ -3,6 +3,7 @@
  * Tout fonctionne sans ce script ; il ajoute seulement :
  *   - la bascule œil du mot de passe ([data-auth-toggle-password]) ;
  *   - l'état « en cours » du bouton d'envoi ([data-auth-submit]) et le blocage du double envoi.
+ *   - la jauge de force du mot de passe pendant la saisie ([data-auth-strength], composant StrengthMeter).
  * Délégation d'événements sur document : reste valable après une navigation améliorée de Blazor,
  * qui remplace le contenu de la page sans recharger ce script. Aucun texte ici : les libellés
  * viennent des attributs data-* posés par les composants (AuthMessages).
@@ -82,5 +83,121 @@
         if (!event.persisted) { return; }
         var forms = document.querySelectorAll("form[data-auth-busy]");
         for (var i = 0; i < forms.length; i++) { reset(forms[i]); }
+    });
+
+    /*
+     * Jauge de force du mot de passe.
+     * Reproduit PasswordRules + PasswordStrength (DvaLabs.Agent24.Application/Auth), que le serveur utilise pour le rendu
+     * initial : toute modification de l'un doit être répercutée dans l'autre (tests : PasswordStrengthTests).
+     *
+     *   Accepté si : non blanc, 8 à 128 caractères, au moins une lettre, un chiffre (0-9) et un caractère qui n'est ni lettre ni chiffre.
+     *   Refusé (ou vide de sens) -> niveau 0 « faible ». Accepté -> un point par critère :
+     *     12 caractères ou plus ; 16 ou plus ; majuscule ET minuscule ; au moins 10 caractères différents.
+     *   0-1 point -> niveau 1 « moyen » ; 2 -> 2 « bon » ; 3-4 -> 3 « excellent ».
+     *   Motif prévisible (moins de la moitié de caractères distincts, 4 identiques d'affilée, suite de 4 : abcd, 4321)
+     *   -> plafonné à « moyen ».
+     *   Barres allumées = niveau + 1 ; champ vide = aucune barre et rappel des règles (data-label-empty).
+     *
+     * Écart assumé : la liste des mots de passe courants reste côté serveur (« Password1! » : « moyen » ici, refusé à l'envoi).
+     * Les caractères sont examinés un par un, en unités UTF-16 comme en C# (char), pour obtenir les mêmes résultats.
+     * Les textes viennent des data-label-* du composant : aucun texte ici.
+     */
+    var reLetter = null, reLetterOrDigit = null, reUpper = null, reLower = null;
+    try {
+        reLetter = /^\p{L}$/u;
+        reLetterOrDigit = /^[\p{L}\p{Nd}]$/u;
+        reUpper = /^\p{Lu}$/u;
+        reLower = /^\p{Ll}$/u;
+    } catch (e) {
+        reLetter = null; // navigateur trop ancien pour \p{…} : la jauge reste celle du serveur
+    }
+
+    function anyUnit(value, test) {
+        for (var i = 0; i < value.length; i++) {
+            if (test(value.charAt(i))) { return true; }
+        }
+        return false;
+    }
+
+    function isAccepted(value) {
+        if (value.replace(/\s/g, "") === "" || value.length < 8 || value.length > 128) { return false; }
+        return anyUnit(value, function (c) { return reLetter.test(c); })
+            && anyUnit(value, function (c) { return c >= "0" && c <= "9"; })
+            && anyUnit(value, function (c) { return !reLetterOrDigit.test(c); });
+    }
+
+    function lowerUnit(c) {
+        var lower = c.toLowerCase();
+        return lower.length === 1 ? lower : c; // ex. « İ » se décompose en deux unités : on garde l'original
+    }
+
+    function isPredictable(value, distinct) {
+        if (distinct * 2 < value.length) { return true; }
+
+        var run = 1, up = 1, down = 1;
+        for (var i = 1; i < value.length; i++) {
+            var previous = lowerUnit(value.charAt(i - 1)).charCodeAt(0);
+            var current = lowerUnit(value.charAt(i)).charCodeAt(0);
+            run = current === previous ? run + 1 : 1;
+            up = current === previous + 1 ? up + 1 : 1;
+            down = current === previous - 1 ? down + 1 : 1;
+            if (run >= 4 || up >= 4 || down >= 4) { return true; }
+        }
+        return false;
+    }
+
+    /** -1 : champ vide ; 0 à 3 : faible, moyen, bon, excellent (PasswordStrengthLevel). */
+    function strengthLevel(value) {
+        if (!value) { return -1; }
+        if (!reLetter || !isAccepted(value)) { return 0; }
+
+        var distinct = Object.keys(value.split("").reduce(function (seen, c) { seen[c] = true; return seen; }, {})).length;
+        var points = 0;
+        if (value.length >= 12) { points++; }
+        if (value.length >= 16) { points++; }
+        if (anyUnit(value, function (c) { return reUpper.test(c); }) && anyUnit(value, function (c) { return reLower.test(c); })) { points++; }
+        if (distinct >= 10) { points++; }
+
+        var level = points <= 1 ? 1 : (points === 2 ? 2 : 3);
+        return isPredictable(value, distinct) && level > 1 ? 1 : level;
+    }
+
+    function updateStrength(meter, input) {
+        var level = strengthLevel(input.value);
+        var bars = meter.querySelectorAll(".auth-strength__bar");
+        for (var i = 0; i < bars.length; i++) {
+            bars[i].classList.toggle("is-on", i <= level);
+        }
+
+        var label = meter.querySelector("[data-auth-strength-label]");
+        var text = meter.getAttribute(level < 0 ? "data-label-empty" : "data-label-" + level);
+        if (label && text !== null && label.textContent !== text) { label.textContent = text; }
+    }
+
+    function meterFor(input) {
+        var meters = document.querySelectorAll("[data-auth-strength]");
+        for (var i = 0; i < meters.length; i++) {
+            if (meters[i].getAttribute("data-auth-strength") === input.id) { return meters[i]; }
+        }
+        return null;
+    }
+
+    document.addEventListener("input", function (event) {
+        var input = event.target;
+        if (!input || !input.id || input.tagName !== "INPUT") { return; }
+
+        var meter = meterFor(input);
+        if (meter) { updateStrength(meter, input); }
+    });
+
+    // Retour arrière (cache de navigation) : le navigateur restaure la saisie sans événement « input ».
+    // Pas de synchronisation au chargement : le rendu serveur est déjà juste (y compris la liste des mots de passe courants).
+    window.addEventListener("pageshow", function (event) {
+        if (!event.persisted) { return; }
+        var meters = document.querySelectorAll("[data-auth-strength]");
+        for (var i = 0; i < meters.length; i++) {
+            var input = document.getElementById(meters[i].getAttribute("data-auth-strength"));
+            if (input) { updateStrength(meters[i], input); }
+        }
     });
 })();

@@ -1,110 +1,193 @@
 @page "/register"
+@layout AuthLayout
 @using System.ComponentModel.DataAnnotations
 @using DvaLabs.Agent24.Application.Abstractions
+@using DvaLabs.Agent24.Application.Auth
 @using DvaLabs.Agent24.Infrastructure.Auth
+@using DvaLabs.Agent24.Web.Components.Auth
 @using Microsoft.AspNetCore.Http
 @inject IRegistrationService Registration
 @inject IHttpContextAccessor HttpContextAccessor
+@inject PendingActivation Pending
 @inject NavigationManager Navigation
 
-<PageTitle>Créer un compte - 24Agent</PageTitle>
+<PageTitle>@AuthMessages.RegisterPageTitle</PageTitle>
 
-<h1>Créer votre espace</h1>
+<AuthCard>
+<h1>@AuthMessages.RegisterTitle</h1>
 
-<EditForm Model="Input" FormName="register" method="post" OnValidSubmit="HandleValidSubmit" class="auth-form">
-    <DataAnnotationsValidator />
-
-    @foreach (var error in errors)
+@* Pas de DataAnnotationsValidator : tous les contrôles sont faits d'un coup à l'envoi (voir Validate), pour afficher en une
+   fois chaque erreur sous son champ, y compris toutes les règles de mot de passe non respectées.
+   novalidate : les messages sont ceux du serveur (français), pas les bulles du navigateur. *@
+<EditForm EditContext="_editContext" FormName="register" method="post" OnSubmit="HandleSubmit" class="auth-stack" novalidate="novalidate">
+    @if (_serverErrors.Count > 0)
     {
-        <p class="error">@error</p>
+        <InlineAlert>
+            @foreach (var message in _serverErrors)
+            {
+                <p>@message</p>
+            }
+        </InlineAlert>
     }
 
-    <label>Nom complet
-        <InputText @bind-Value="Input.FullName" autocomplete="name" />
-    </label>
-    <ValidationMessage For="() => Input.FullName" class="error" />
+    <TextField @bind-Value="Input.FullName" Label="@AuthMessages.FullNameLabel" Icon="AuthIconKind.User"
+               Autocomplete="name" Placeholder="@AuthMessages.FullNamePlaceholder" Required="true"
+               maxlength="@ApplicationUser.FullNameMaxLength" />
 
-    <label>Nom de l'entreprise
-        <InputText @bind-Value="Input.CompanyName" autocomplete="organization" />
-    </label>
-    <ValidationMessage For="() => Input.CompanyName" class="error" />
+    <TextField @bind-Value="Input.CompanyName" Label="@AuthMessages.CompanyNameLabel" Icon="AuthIconKind.Building"
+               Autocomplete="organization" Placeholder="@AuthMessages.CompanyNamePlaceholder" Required="true"
+               maxlength="@RegistrationService.CompanyNameMaxLength" />
 
-    <label>Adresse e-mail
-        <InputText type="email" @bind-Value="Input.Email" autocomplete="username" />
-    </label>
-    <ValidationMessage For="() => Input.Email" class="error" />
+    <TextField @bind-Value="Input.Email" Label="@AuthMessages.EmailLabel" Icon="AuthIconKind.Envelope"
+               Type="email" Autocomplete="username" Placeholder="@AuthMessages.EmailPlaceholder" Required="true"
+               spellcheck="false" autocapitalize="none" />
 
-    <label>Mot de passe (10 caractères minimum)
-        <InputText type="password" @bind-Value="Input.Password" autocomplete="new-password" />
-    </label>
-    <ValidationMessage For="() => Input.Password" class="error" />
+    <div class="auth-group">
+        <PasswordField @bind-Value="Input.Password" Id="auth-password" Label="@AuthMessages.PasswordLabel"
+                       Autocomplete="new-password" Required="true" />
+        <StrengthMeter For="auth-password" Password="@Input.Password" />
+    </div>
 
-    <label>Confirmer le mot de passe
-        <InputText type="password" @bind-Value="Input.ConfirmPassword" autocomplete="new-password" />
-    </label>
-    <ValidationMessage For="() => Input.ConfirmPassword" class="error" />
+    <div class="auth-check">
+        <label class="auth-check__row">
+            @* value="true" : sans lui un navigateur envoie « on », que la liaison du formulaire ne lirait pas comme un booléen. *@
+            <InputCheckbox @bind-Value="Input.AcceptTerms" class="auth-check__input" value="true"
+                           aria-describedby="@(TermsErrors.Any() ? "auth-terms-error" : null)" />
+            <span class="auth-check__text">
+                @AuthMessages.AcceptTermsBefore<a href="/terms" target="_blank" rel="noopener noreferrer">@AuthMessages.TermsLinkText<span class="auth-sr-only"> @AuthMessages.OpensInNewTab</span></a>@AuthMessages.AcceptTermsBetween<a href="/privacy" target="_blank" rel="noopener noreferrer">@AuthMessages.PrivacyLinkText<span class="auth-sr-only"> @AuthMessages.OpensInNewTab</span></a>@AuthMessages.AcceptTermsAfter
+            </span>
+        </label>
+        @if (TermsErrors.Any())
+        {
+            <div id="auth-terms-error" class="auth-field__error">
+                @foreach (var message in TermsErrors)
+                {
+                    <p>@message</p>
+                }
+            </div>
+        }
+    </div>
 
-    <label>
-        <InputCheckbox @bind-Value="Input.AcceptTerms" />
-        J'accepte les conditions d'utilisation
-    </label>
-    <ValidationMessage For="() => Input.AcceptTerms" class="error" />
-
-    <button type="submit">Créer mon compte</button>
+    <PrimaryButton BusyLabel="@AuthMessages.RegisterBusy">@AuthMessages.RegisterSubmit</PrimaryButton>
 </EditForm>
 
-<p>Déjà inscrit ? <a href="/login">Se connecter</a></p>
+<p class="auth-card__footer">@AuthMessages.AlreadyHaveAccount <a href="/login">@AuthMessages.SignIn</a></p>
+</AuthCard>
 
 @code {
-    private IReadOnlyList<string> errors = [];
+    private EditContext _editContext = default!;
+    private ValidationMessageStore _messages = default!;
+    private List<string> _serverErrors = [];
 
     private RegisterInput? _input;
 
     [SupplyParameterFromForm]
     private RegisterInput Input { get => _input ??= new(); set => _input = value; }
 
-    // Version provisoire : l'écran définitif (A3.3) lira la version réelle des CGU.
-    private const string ProvisionalTermsVersion = "A3.2-provisoire";
+    private IEnumerable<string> TermsErrors =>
+        _editContext.GetValidationMessages(_editContext.Field(nameof(RegisterInput.AcceptTerms)));
 
-    private async Task HandleValidSubmit()
+    protected override void OnInitialized()
     {
-        // L'IP sert à la limitation des inscriptions ; sans elle, tous les visiteurs partageraient la même limite.
-        var ip = HttpContextAccessor.HttpContext?.Connection.RemoteIpAddress?.ToString();
-        var result = await Registration.RegisterAsync(
-            new RegisterRequest(Input.FullName, Input.CompanyName, Input.Email, Input.Password, ProvisionalTermsVersion), ip);
+        // Après la liaison du formulaire : Input contient déjà les valeurs envoyées.
+        _editContext = new EditContext(Input);
+        _messages = new ValidationMessageStore(_editContext);
+    }
 
-        if (!result.Succeeded)
+    private async Task HandleSubmit()
+    {
+        _messages.Clear();
+        _serverErrors = [];
+
+        if (!Validate())
         {
-            errors = result.Errors.Count > 0 ? result.Errors : new[] { "Trop de tentatives. Réessayez dans quelques minutes." };
+            _editContext.NotifyValidationStateChanged();
             return;
         }
 
-        // Le compte doit être activé par code avant toute connexion : pas de connexion automatique (l'écran d'activation arrive en A3.3).
-        Navigation.NavigateTo("/login");
+        // L'IP sert à la limitation des inscriptions ; sans elle, tous les visiteurs partageraient la même limite.
+        var ip = HttpContextAccessor.HttpContext?.Connection.RemoteIpAddress?.ToString();
+        var result = await Registration.RegisterAsync(
+            new RegisterRequest(Input.FullName, Input.CompanyName, Input.Email, Input.Password, AuthMessages.TermsVersion), ip);
+
+        switch (result.Status)
+        {
+            case RegistrationStatus.Succeeded when result.UserId is { } userId:
+                // Le parcours d'activation tient dans un cookie protégé (pas d'adresse dans l'URL) ; aucune connexion
+                // automatique : le compte doit d'abord être activé par code.
+                Pending.Start(userId);
+                Navigation.NavigateTo("/activate");
+                return;
+
+            case RegistrationStatus.EmailAlreadyUsed:
+                AddError(nameof(RegisterInput.Email), RegistrationResult.EmailAlreadyUsedMessage);
+                break;
+
+            case RegistrationStatus.RateLimited:
+                _serverErrors = [AuthMessages.RegisterRateLimited];
+                break;
+
+            default:
+                // Refus que la page n'a pas su rattacher à un champ : affichés tels quels (déjà en français).
+                _serverErrors = result.Errors.Count > 0
+                    ? new List<string>(result.Errors)
+                    : new List<string> { AuthMessages.RegisterRateLimited };
+                break;
+        }
+
+        _editContext.NotifyValidationStateChanged();
     }
+
+    /// <summary>
+    /// Mêmes règles que RegistrationService (le service reste l'autorité), vérifiées ici pour répondre champ par champ.
+    /// Le mot de passe liste toutes les règles non respectées, issues de PasswordRules.
+    /// </summary>
+    private bool Validate()
+    {
+        var fullName = Input.FullName?.Trim() ?? "";
+        if (fullName.Length == 0)
+            AddError(nameof(RegisterInput.FullName), AuthMessages.FullNameRequired);
+        else if (fullName.Length > ApplicationUser.FullNameMaxLength || fullName.Any(char.IsControl))
+            AddError(nameof(RegisterInput.FullName), AuthMessages.FullNameInvalid);
+
+        var company = Input.CompanyName?.Trim() ?? "";
+        if (company.Length == 0)
+            AddError(nameof(RegisterInput.CompanyName), AuthMessages.CompanyNameRequired);
+        else if (company.Length > RegistrationService.CompanyNameMaxLength || company.Any(char.IsControl))
+            AddError(nameof(RegisterInput.CompanyName), AuthMessages.CompanyNameInvalid);
+
+        var email = Input.Email?.Trim() ?? "";
+        if (email.Length == 0)
+            AddError(nameof(RegisterInput.Email), AuthMessages.EmailRequired);
+        else if (!new EmailAddressAttribute().IsValid(email))
+            AddError(nameof(RegisterInput.Email), AuthMessages.EmailInvalid);
+
+        if (string.IsNullOrEmpty(Input.Password))
+            AddError(nameof(RegisterInput.Password), AuthMessages.PasswordRequired);
+        else
+        {
+            foreach (var violation in PasswordRules.Validate(Input.Password))
+                AddError(nameof(RegisterInput.Password), PasswordRules.Describe(violation));
+        }
+
+        if (!Input.AcceptTerms)
+            AddError(nameof(RegisterInput.AcceptTerms), AuthMessages.TermsRequired);
+
+        return !_editContext.GetValidationMessages().Any();
+    }
+
+    private void AddError(string field, string message) => _messages.Add(_editContext.Field(field), message);
 
     private sealed class RegisterInput
     {
-        [Required(ErrorMessage = "Le nom complet est obligatoire.")]
-        [StringLength(200)]
         public string FullName { get; set; } = "";
 
-        [Required(ErrorMessage = "Le nom de l'entreprise est obligatoire.")]
-        [StringLength(200)]
         public string CompanyName { get; set; } = "";
 
-        [Required(ErrorMessage = "L'adresse e-mail est obligatoire.")]
-        [EmailAddress(ErrorMessage = "Adresse e-mail invalide.")]
         public string Email { get; set; } = "";
 
-        [Required(ErrorMessage = "Le mot de passe est obligatoire.")]
-        [MinLength(10, ErrorMessage = "10 caractères minimum.")]
         public string Password { get; set; } = "";
 
-        [Compare(nameof(Password), ErrorMessage = "Les mots de passe ne correspondent pas.")]
-        public string ConfirmPassword { get; set; } = "";
-
-        [Range(typeof(bool), "true", "true", ErrorMessage = "Vous devez accepter les conditions d'utilisation.")]
         public bool AcceptTerms { get; set; }
     }
 }

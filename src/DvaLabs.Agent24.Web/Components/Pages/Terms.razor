@@ -1,0 +1,29 @@
+@page "/terms"
+@layout AuthLayout
+@using DvaLabs.Agent24.Web.Components.Auth
+
+<PageTitle>@AuthMessages.TermsPageTitle</PageTitle>
+
+@* Page provisoire : la structure est définitive, le texte reste à compléter (A0 : textes CGU).
+   La version affichée est celle enregistrée avec le consentement à l'inscription (AuthMessages.TermsVersion). *@
+<AuthCard Wide="true">
+<h1>@AuthMessages.TermsTitle</h1>
+
+<p class="auth-legal__meta">
+    @AuthMessages.LegalVersionLabel : @AuthMessages.TermsVersion<br />
+    @AuthMessages.LegalUpdatedLabel : @AuthMessages.LegalToComplete
+</p>
+<p class="auth-legal__notice">@AuthMessages.LegalDraftNotice</p>
+
+<div class="auth-legal">
+    @foreach (var section in AuthMessages.TermsSections)
+    {
+        <section>
+            <h2>@section</h2>
+            <p>@AuthMessages.LegalSectionPlaceholder</p>
+        </section>
+    }
+</div>
+
+<p class="auth-card__footer"><a href="/register">@AuthMessages.LegalBackToRegister</a></p>
+</AuthCard>

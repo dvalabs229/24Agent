@@ -1,8 +1,11 @@
-@* Colonne du formulaire : largeur maximale d'environ 440 px, centrée (voir auth.css). *@
-<div class="auth-card">
+@* Colonne du formulaire : largeur maximale d'environ 400 px, centrée (voir auth.css).
+   Wide : colonne de lecture plus large pour les textes longs (conditions, confidentialité). *@
+<div class="@(Wide ? "auth-card auth-card--wide" : "auth-card")">
     @ChildContent
 </div>
 
 @code {
     [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    [Parameter] public bool Wide { get; set; }
 }

@@ -11,4 +11,6 @@ public enum AuthIconKind
     Eye,
     EyeOff,
     Alert,
+    User,
+    Building,
 }

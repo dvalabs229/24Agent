@@ -432,6 +432,164 @@ body:has(.auth-layout) {
   vector-effect: non-scaling-stroke; /* trait fin constant, quelle que soit la taille */
 }
 
+/* ---------- Création de compte : jauge, case des CGU, textes légaux ---------- */
+
+/* Texte réservé aux lecteurs d'écran. */
+.auth-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Champ + jauge : plus serrés entre eux qu'entre deux champs (maquette). */
+.auth-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+/* Jauge : quatre barres (auth.js ajoute/retire .is-on, voir StrengthMeter). */
+.auth-strength {
+  --strength-off: #DDD3C0;
+}
+
+.auth-strength__bars {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.6875rem;
+}
+
+.auth-strength__bar {
+  display: block;
+  height: 0.3125rem;
+  background: var(--strength-off);
+  border-radius: var(--radius-pill);
+}
+
+.auth-strength__bar.is-on {
+  background: var(--brand-dark);
+}
+
+.auth-strength__label {
+  margin: 0.5rem 0 0;
+  min-height: 1.3em; /* réserve la ligne : pas de saut de mise en page quand le texte change */
+  font-size: 0.875rem;
+  line-height: 1.3;
+  color: var(--text-muted);
+}
+
+/* Case à cocher : cadre sombre, coche crème (maquette) ; native, donc utilisable sans JavaScript. */
+.auth-check__row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  cursor: pointer;
+}
+
+.auth-check__input {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: none;
+  width: 1.375rem;
+  height: 1.375rem;
+  margin: 0.0625rem 0 0;
+  background: var(--field-bg) center / 0.9375rem no-repeat;
+  border: 1.5px solid var(--brand-dark);
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.auth-check__input:checked {
+  background-color: var(--brand-dark);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23F7F1E6' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E");
+}
+
+.auth-check__input[aria-invalid="true"] {
+  border-color: var(--brand-danger);
+  box-shadow: 0 0 0 1px var(--brand-danger);
+}
+
+.auth-check__text {
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+.auth-check__text a {
+  color: var(--text-default);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.auth-check .auth-field__error {
+  margin-top: 0.375rem;
+  padding-left: 2.125rem; /* aligné sur le texte, pas sur la case */
+}
+
+/* Plusieurs messages dans l'alerte (refus du serveur). */
+.auth-alert__text p {
+  margin: 0;
+}
+
+.auth-alert__text p + p {
+  margin-top: 0.25rem;
+}
+
+/* Colonne de lecture (conditions, confidentialité). */
+.auth-card--wide {
+  max-width: 38rem;
+}
+
+.auth-legal__meta {
+  margin: -0.5rem 0 var(--space-4);
+  font-size: 0.875rem;
+  color: var(--text-muted);
+}
+
+.auth-legal__notice {
+  margin: 0 0 var(--space-6);
+  padding: 0.75rem var(--space-4);
+  font-size: 0.9375rem;
+  background: var(--field-bg);
+  border: 1px dashed var(--field-border);
+  border-radius: var(--radius-field);
+}
+
+.auth-legal {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  counter-reset: legal;
+}
+
+.auth-legal section {
+  counter-increment: legal;
+}
+
+.auth-legal h2 {
+  margin: 0 0 0.375rem;
+  font-family: var(--font-display);
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.auth-legal h2::before {
+  content: counter(legal) ". ";
+}
+
+.auth-legal p {
+  margin: 0;
+  font-size: 0.9375rem;
+  color: var(--text-muted);
+}
+
 /* ---------- Bureau (≥ 960 px) ---------- */
 
 @media (min-width: 960px) {

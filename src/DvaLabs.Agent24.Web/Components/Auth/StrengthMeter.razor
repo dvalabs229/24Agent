@@ -1,0 +1,51 @@
+@using DvaLabs.Agent24.Application.Auth
+
+@* Jauge de force du mot de passe : quatre barres et « Niveau : … ».
+   Rendu serveur : le niveau vient de PasswordStrength (Application), la même fonction que celle des tests.
+   Pendant la saisie, auth.js recalcule le niveau côté navigateur avec la MÊME échelle et met à jour les barres et le texte.
+   Correspondance (voir aussi le commentaire de auth.js) :
+       niveau 0 faible → 1 barre ; 1 moyen → 2 ; 2 bon → 3 ; 3 excellent → 4 ; champ vide → 0 barre + rappel des règles.
+   Les textes ne sont pas dans le JavaScript : ils sont posés ici en data-label-* (PasswordStrength.Label, PasswordRules.Summary).
+   Seule différence assumée : la liste des mots de passe courants reste côté serveur (« Password1! » : le navigateur dit
+   « moyen », le serveur le refuse à l'envoi). La jauge informe, elle ne décide pas. *@
+
+<div class="auth-strength" data-auth-strength="@For"
+     data-label-empty="@PasswordRules.Summary"
+     data-label-0="@PasswordStrength.Label(PasswordStrengthLevel.Weak)"
+     data-label-1="@PasswordStrength.Label(PasswordStrengthLevel.Medium)"
+     data-label-2="@PasswordStrength.Label(PasswordStrengthLevel.Good)"
+     data-label-3="@PasswordStrength.Label(PasswordStrengthLevel.Excellent)">
+    <div class="auth-strength__bars" aria-hidden="true">
+        @for (var bar = 1; bar <= 4; bar++)
+        {
+            <span class="@(bar <= _filledBars ? "auth-strength__bar is-on" : "auth-strength__bar")"></span>
+        }
+    </div>
+    @* role="status" : annonce poliment le changement de niveau (auth.js ne réécrit le texte que s'il change). *@
+    <p class="auth-strength__label" role="status" data-auth-strength-label>@_label</p>
+</div>
+
+@code {
+    /// <summary>Mot de passe saisi (rendu serveur, par exemple après un envoi refusé).</summary>
+    [Parameter] public string? Password { get; set; }
+
+    /// <summary>Identifiant de la saisie à surveiller (data-auth-strength lu par auth.js).</summary>
+    [Parameter, EditorRequired] public string For { get; set; } = "";
+
+    private int _filledBars;
+    private string _label = "";
+
+    protected override void OnParametersSet()
+    {
+        if (string.IsNullOrEmpty(Password))
+        {
+            _filledBars = 0;
+            _label = PasswordRules.Summary;
+            return;
+        }
+
+        var level = PasswordStrength.Evaluate(Password);
+        _filledBars = PasswordStrength.FilledBars(level);
+        _label = PasswordStrength.Label(level);
+    }
+}

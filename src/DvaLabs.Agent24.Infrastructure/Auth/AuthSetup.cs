@@ -90,6 +90,9 @@ public static class AuthSetup
         services.AddScoped<IRegistrationService, RegistrationService>();
         services.AddScoped<IAccountActivationService, AccountActivationService>();
         services.AddScoped<ILoginService, LoginService>();
+        // Parcours d'activation en cours (cookie protégé de 30 min, A3.3) ; l'accès au contexte HTTP est ambiant.
+        services.AddHttpContextAccessor();
+        services.AddScoped<PendingActivation>();
         return services;
     }
 
