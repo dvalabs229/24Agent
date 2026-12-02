@@ -1,10 +1,13 @@
 @page "/login"
 @layout AuthLayout
 @using System.ComponentModel.DataAnnotations
+@using DvaLabs.Agent24.Application.Abstractions
 @using DvaLabs.Agent24.Web.Components.Auth
 @using DvaLabs.Agent24.Infrastructure.Auth
-@using Microsoft.AspNetCore.Identity
-@inject SignInManager<ApplicationUser> SignInManager
+@using Microsoft.AspNetCore.Http
+@inject ILoginService Authentication
+@inject ActivationJourney Journey
+@inject IHttpContextAccessor HttpContextAccessor
 @inject NavigationManager Navigation
 
 <PageTitle>@AuthMessages.LoginPageTitle</PageTitle>
@@ -43,16 +46,25 @@
 
     private async Task HandleValidSubmit()
     {
-        var result = await SignInManager.PasswordSignInAsync(
-            Input.Email, Input.Password, isPersistent: true, lockoutOnFailure: true);
+        // L'IP sert à limiter l'envoi du code d'activation ; sans elle, tous les visiteurs partageraient la même limite.
+        var ip = HttpContextAccessor.HttpContext?.Connection.RemoteIpAddress?.ToString();
+        var outcome = await Authentication.LoginAsync(Input.Email, Input.Password, ip);
 
-        if (result.Succeeded)
+        if (outcome == LoginOutcome.Succeeded)
         {
             Navigation.NavigateTo(IsLocalUrl(ReturnUrl) ? ReturnUrl! : "/");
             return;
         }
 
-        error = result.IsLockedOut
+        // Mot de passe exact, compte non activé : un code vient d'être envoyé (si les limites le permettent). Le parcours est
+        // mémorisé dans un cookie protégé (pas d'adresse dans l'URL) et l'écran d'activation prend le relais, sans session.
+        if (outcome == LoginOutcome.NotActivated && await Journey.StartForLoginAsync(Input.Email))
+        {
+            Navigation.NavigateTo("/activate");
+            return;
+        }
+
+        error = outcome == LoginOutcome.LockedOut
             ? AuthMessages.LoginLockedOut
             : AuthMessages.LoginInvalidCredentials;
     }

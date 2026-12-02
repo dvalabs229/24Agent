@@ -1,0 +1,106 @@
+@using System.Linq.Expressions
+@using DvaLabs.Agent24.Application.Auth
+
+@* Saisie du code à 6 chiffres : UN SEUL <input> réel, posté avec le formulaire (SSR), habillé en cases par le CSS.
+   Les cases (aria-hidden) ne sont que du décor derrière la saisie ; les chiffres sont ceux de l'input, alignés sur les
+   cases par l'espacement des lettres (voir auth.css). Lecteurs d'écran, gestionnaires de mots de passe et saisie
+   automatique du code reçu par SMS ou e-mail (autocomplete="one-time-code") voient donc un champ ordinaire.
+   Sans JavaScript, le champ reste pleinement utilisable ; auth.js ajoute seulement : chiffres uniquement,
+   collage d'un code (« 123 456 »), mise en évidence de la case en cours.
+   Enveloppe autour de InputText, comme TextField : le nom du champ SSR et la liaison restent ceux du framework.
+       <OtpInput @bind-Value="Input.Code" Label="…" Error="@codeError" /> *@
+
+<div class="@WrapperClass" data-auth-otp style="--otp-count:@Length">
+    <div class="auth-otp__cells" aria-hidden="true">
+        @for (var cell = 0; cell < Length; cell++)
+        {
+            <span class="auth-otp__cell"></span>
+        }
+    </div>
+
+    @* Libellé réservé aux lecteurs d'écran : la maquette n'en montre pas. *@
+    <label class="auth-sr-only" for="@InputId">@Label</label>
+    <InputText id="@InputId"
+               class="auth-otp__input"
+               type="text"
+               inputmode="numeric"
+               autocomplete="one-time-code"
+               maxlength="@Length"
+               pattern="@Pattern"
+               spellcheck="false"
+               autocapitalize="none"
+               autofocus="@Autofocus"
+               data-otp-input="true"
+               aria-required="true"
+               aria-invalid="@(HasError ? "true" : null)"
+               aria-describedby="@DescribedByIds"
+               Value="@Value"
+               ValueChanged="ValueChanged"
+               ValueExpression="ValueExpression" />
+</div>
+
+@if (HasError)
+{
+    <div id="@ErrorId" class="auth-field__error">
+        <p>@Error</p>
+    </div>
+}
+
+@code {
+    /// <summary>Code saisi (@bind-Value).</summary>
+    [Parameter] public string? Value { get; set; }
+
+    [Parameter] public EventCallback<string?> ValueChanged { get; set; }
+
+    [Parameter] public Expression<Func<string?>>? ValueExpression { get; set; }
+
+    /// <summary>Libellé annoncé par les lecteurs d'écran (invisible).</summary>
+    [Parameter] public string Label { get; set; } = "";
+
+    /// <summary>Message d'erreur affiché sous les cases (code faux, expiré…) ; vide = aucune erreur.</summary>
+    [Parameter] public string? Error { get; set; }
+
+    /// <summary>Identifiant d'un texte d'aide à lier à la saisie (aria-describedby), ex. la phrase d'introduction.</summary>
+    [Parameter] public string? DescribedBy { get; set; }
+
+    /// <summary>Place le curseur dans le champ au chargement : sur l'écran d'activation, c'est la seule chose à faire.</summary>
+    [Parameter] public bool Autofocus { get; set; }
+
+    /// <summary>Identifiant de la saisie.</summary>
+    [Parameter] public string Id { get; set; } = "auth-code";
+
+    /// <summary>Nombre de chiffres (cases et maxlength) : celui du code d'activation, source unique.</summary>
+    private static int Length => ActivationCodePolicy.CodeLength;
+
+    private string InputId => Id;
+
+    private string ErrorId => Id + "-error";
+
+    private bool HasError => !string.IsNullOrEmpty(Error);
+
+    private string WrapperClass => HasError ? "auth-otp auth-otp--invalid" : "auth-otp";
+
+    // « [0-9]{6} » : clavier numérique (iOS) et contrôle de forme si le navigateur valide ; le formulaire est novalidate,
+    // le serveur reste l'autorité.
+    private static string Pattern => $"[0-9]{{{Length}}}";
+
+    private string? DescribedByIds
+    {
+        get
+        {
+            var ids = new List<string>(2);
+            if (!string.IsNullOrWhiteSpace(DescribedBy)) ids.Add(DescribedBy);
+            if (HasError) ids.Add(ErrorId);
+            return ids.Count == 0 ? null : string.Join(' ', ids);
+        }
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (ValueExpression is null)
+        {
+            throw new InvalidOperationException(
+                $"{nameof(OtpInput)} doit être lié avec @bind-Value (ou Value, ValueChanged et ValueExpression).");
+        }
+    }
+}

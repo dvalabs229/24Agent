@@ -1,3 +1,4 @@
+using DvaLabs.Agent24.Application.Auth;
 using DvaLabs.Agent24.Infrastructure.Auth;
 
 namespace DvaLabs.Agent24.Web.Components.Auth;
@@ -77,6 +78,64 @@ public static class AuthMessages
     /// À changer à chaque modification de fond des conditions ou de la politique, et à reprendre sur les pages /terms et /privacy.
     /// </summary>
     public const string TermsVersion = "2026-12-provisoire";
+
+    // --- Activation du compte ---
+    public const string ActivatePageTitle = "Activer votre compte - 24Agent";
+    public const string ActivateTitle = "Activer votre compte";
+
+    // Phrase d'introduction coupée autour de l'adresse (affichée en gras) ; la longueur du code vient de la règle, pas d'un « 6 » recopié.
+    public const string ActivateIntroBefore = "Nous avons envoyé à ";
+    public static readonly string ActivateIntroAfter = $" un code à {ActivationCodePolicy.CodeLength} chiffres. Saisissez-le pour activer votre compte.";
+
+    public static readonly string CodeLabel = $"Code d'activation à {ActivationCodePolicy.CodeLength} chiffres";
+    public const string ActivateSubmit = "Activer";
+    public const string ActivateBusy = "Activation en cours…";
+    public const string ResendCode = "Renvoyer le code";
+    public const string ChangeEmail = "Modifier l'e-mail";
+    public const string BackToRegister = "Retour à la création du compte";
+
+    // « Renvoyer le code » entre guillemets, espaces insécables : le nom du bouton ne se coupe pas en fin de ligne.
+    private const string ResendCodeQuoted = "«\u00A0Renvoyer le code\u00A0»";
+
+    public static readonly string CodeMalformed = $"Saisissez les {ActivationCodePolicy.CodeLength} chiffres du code reçu par e-mail.";
+    public const string CodeExpired = "Ce code a expiré. Demandez-en un nouveau avec " + ResendCodeQuoted + ".";
+    public const string CodeBlocked = "Trop d'essais incorrects : ce code n'est plus valable. Demandez-en un nouveau avec " + ResendCodeQuoted + ".";
+
+    /// <summary>Code faux : dit combien d'essais restent (le service bloque le code au cinquième échec).</summary>
+    public static string CodeWrong(int? attemptsRemaining) => attemptsRemaining switch
+    {
+        null or <= 0 => "Code incorrect.",
+        1 => "Code incorrect. Il vous reste 1 essai.",
+        var remaining => $"Code incorrect. Il vous reste {remaining} essais.",
+    };
+
+    public static string ActivateRateLimited(TimeSpan wait) =>
+        $"Trop de tentatives. Réessayez dans {ActivationCountdown.Describe(wait)}.";
+
+    public static string ResendSent(string email) =>
+        $"Un nouveau code a été envoyé à {email}. Le précédent n'est plus valable.";
+
+    public static string ResendTooSoon(TimeSpan wait) =>
+        $"Un code vient d'être envoyé. Vous pourrez en demander un nouveau dans {ActivationCountdown.Describe(wait)}.";
+
+    public static string ResendRateLimited(TimeSpan wait) =>
+        $"Trop de demandes de code. Réessayez dans {ActivationCountdown.Describe(wait)}.";
+
+    // « Modifier l'e-mail » : écran à part (aucune maquette : même gabarit que l'activation).
+    public const string ChangeEmailPageTitle = "Modifier l'adresse e-mail - 24Agent";
+    public const string ChangeEmailTitle = "Modifier l'adresse e-mail";
+    public const string ChangeEmailIntro = "Saisissez la bonne adresse : nous y enverrons un nouveau code. Le code précédent ne sera plus valable.";
+    public const string NewEmailLabel = "Nouvelle adresse e-mail";
+    public const string ChangeEmailSubmit = "Envoyer un nouveau code";
+    public const string ChangeEmailBusy = "Envoi en cours…";
+    public const string BackToActivation = "Retour à l'activation";
+    public const string ChangeEmailSame = "Cette adresse est déjà celle de votre compte.";
+
+    public static string EmailChanged(string email) =>
+        $"Adresse modifiée. Un nouveau code a été envoyé à {email} ; le précédent n'est plus valable.";
+
+    public static string ChangeEmailRateLimited(TimeSpan wait) =>
+        $"Trop de demandes. Réessayez dans {ActivationCountdown.Describe(wait)}.";
 
     // --- Pages légales provisoires (structure définitive, contenu à compléter) ---
     public const string LegalBackToRegister = "Retour à la création du compte";

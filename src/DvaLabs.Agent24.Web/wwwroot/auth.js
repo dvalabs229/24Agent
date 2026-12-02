@@ -4,6 +4,8 @@
  *   - la bascule œil du mot de passe ([data-auth-toggle-password]) ;
  *   - l'état « en cours » du bouton d'envoi ([data-auth-submit]) et le blocage du double envoi.
  *   - la jauge de force du mot de passe pendant la saisie ([data-auth-strength], composant StrengthMeter).
+ *   - le code d'activation à 6 chiffres : saisie guidée, collage, case en cours ([data-otp-input], composant OtpInput) ;
+ *   - le décompte du renvoi du code ([data-retry-at], écran /activate).
  * Délégation d'événements sur document : reste valable après une navigation améliorée de Blazor,
  * qui remplace le contenu de la page sans recharger ce script. Aucun texte ici : les libellés
  * viennent des attributs data-* posés par les composants (AuthMessages).
@@ -200,4 +202,140 @@
             if (input) { updateStrength(meters[i], input); }
         }
     });
+
+    /*
+     * Code d'activation (composant OtpInput) : amélioration progressive d'UN seul <input data-otp-input>.
+     *   - saisie guidée : seuls les chiffres passent (touches et saisie), jamais plus que la longueur des cases ;
+     *   - collage : « 123 456 » ou « Code : 123456 » donne 123456 ;
+     *   - case en cours : data-otp-ready sur l'enveloppe, puis .is-active sur la case qui suit le dernier chiffre saisi
+     *     (la dernière case quand les six sont saisis). Le CSS ne la montre que tant que le champ a le focus.
+     * Pas d'envoi automatique à six chiffres : une faute de frappe consommerait un des 5 essais.
+     * Même règle que le serveur (CodeHasher.TryNormalize) : chiffres ASCII uniquement, espaces ignorés.
+     */
+    function otpMax(input) {
+        var max = parseInt(input.getAttribute("maxlength"), 10);
+        return isNaN(max) || max < 1 ? 6 : max;
+    }
+
+    function otpDigits(text, max) {
+        return String(text).replace(/\D/g, "").slice(0, max);
+    }
+
+    function syncOtp(input) {
+        var otp = closest(input, "[data-auth-otp]");
+        if (!otp) { return; }
+
+        var cells = otp.querySelectorAll(".auth-otp__cell");
+        var active = Math.min(input.value.length, cells.length - 1);
+        otp.setAttribute("data-otp-ready", "");
+        for (var i = 0; i < cells.length; i++) {
+            cells[i].classList.toggle("is-active", i === active);
+        }
+    }
+
+    function syncAllOtp() {
+        var inputs = document.querySelectorAll("[data-otp-input]");
+        for (var i = 0; i < inputs.length; i++) { syncOtp(inputs[i]); }
+    }
+
+    document.addEventListener("keydown", function (event) {
+        var input = event.target;
+        if (!input || !input.hasAttribute || !input.hasAttribute("data-otp-input")) { return; }
+        if (event.ctrlKey || event.metaKey || event.altKey) { return; }
+
+        // Un caractère imprimable qui n'est pas un chiffre : refusé tout de suite (Entrée, Retour arrière, flèches : key.length > 1).
+        if (event.key && event.key.length === 1 && !/\d/.test(event.key)) { event.preventDefault(); }
+    });
+
+    document.addEventListener("input", function (event) {
+        var input = event.target;
+        if (!input || !input.hasAttribute || !input.hasAttribute("data-otp-input")) { return; }
+
+        // Filet pour les claviers virtuels et la saisie automatique, qui n'envoient pas toujours des touches.
+        var clean = otpDigits(input.value, otpMax(input));
+        if (clean !== input.value) { input.value = clean; }
+        syncOtp(input);
+    });
+
+    document.addEventListener("paste", function (event) {
+        var input = event.target;
+        if (!input || !input.hasAttribute || !input.hasAttribute("data-otp-input")) { return; }
+
+        var data = event.clipboardData || window.clipboardData;
+        if (!data) { return; } // pas d'accès au presse-papiers : le comportement du navigateur reste valable
+        var pasted = otpDigits(data.getData("text"), otpMax(input));
+        event.preventDefault();
+        if (!pasted) { return; }
+
+        // Remplace la sélection (tout, si l'on a sélectionné le champ), sans dépasser la longueur du code.
+        var start = input.selectionStart === null ? input.value.length : input.selectionStart;
+        var end = input.selectionEnd === null ? start : input.selectionEnd;
+        var next = otpDigits(input.value.slice(0, start) + pasted + input.value.slice(end), otpMax(input));
+        input.value = next;
+        var caret = Math.min(start + pasted.length, next.length);
+        input.setSelectionRange(caret, caret);
+        syncOtp(input);
+    });
+
+    /*
+     * Renvoi du code : décompte « Renvoyer le code (0:42) ». Le SERVEUR impose les 60 secondes (il répond « patientez » si l'on
+     * clique trop tôt) : ici, de l'affichage seulement.
+     *   data-retry-at   : instant (ISO 8601, UTC) où le renvoi redevient possible ;
+     *   data-server-now : heure du serveur à l'envoi de la page. L'écart avec l'horloge du navigateur est mesuré une fois
+     *                     (data-auth-skew) et corrigé : un téléphone mal réglé n'allonge ni ne raccourcit le décompte.
+     * Format « m:ss », arrondi à la seconde SUPÉRIEURE, comme ActivationCountdown.Format (Application/Auth).
+     * Un seul minuteur pour la page, qui cherche les éléments à chaque passage : il reste valable après une navigation
+     * améliorée de Blazor. Aucune requête réseau : rien à limiter côté serveur.
+     */
+    function formatCountdown(seconds) {
+        var s = Math.max(0, seconds);
+        return Math.floor(s / 60) + ":" + (s % 60 < 10 ? "0" : "") + (s % 60);
+    }
+
+    function skewOf(node) {
+        var known = node.getAttribute("data-auth-skew");
+        if (known !== null) { return parseFloat(known) || 0; }
+
+        var serverNow = Date.parse(node.getAttribute("data-server-now") || "");
+        var skew = isNaN(serverNow) ? 0 : serverNow - Date.now();
+        node.setAttribute("data-auth-skew", String(skew));
+        return skew;
+    }
+
+    function tickCountdowns() {
+        if (document.hidden) { return; }
+
+        var nodes = document.querySelectorAll("[data-retry-at]");
+        for (var i = 0; i < nodes.length; i++) {
+            var node = nodes[i];
+            var retryAt = Date.parse(node.getAttribute("data-retry-at"));
+            if (isNaN(retryAt)) { continue; }
+
+            var remaining = Math.ceil((retryAt - (Date.now() + skewOf(node))) / 1000);
+            var timer = node.querySelector("[data-auth-timer]");
+            if (remaining > 0) {
+                node.setAttribute("aria-disabled", "true"); // pas « disabled » : le focus reste sur le bouton
+                if (timer) { timer.textContent = " (" + formatCountdown(remaining) + ")"; }
+            } else {
+                node.removeAttribute("aria-disabled");
+                if (timer) { timer.textContent = ""; }
+            }
+        }
+    }
+
+    // Délai non écoulé : le clic (ou Entrée) n'envoie rien.
+    document.addEventListener("click", function (event) {
+        var button = closest(event.target, "[data-auth-resend][aria-disabled=\"true\"]");
+        if (button) { event.preventDefault(); }
+    });
+
+    window.setInterval(tickCountdowns, 1000);
+    tickCountdowns();
+    syncAllOtp();
+
+    // Navigation améliorée de Blazor et retour arrière (cache de navigation) : le contenu est remplacé ou restauré sans rechargement.
+    if (window.Blazor && typeof window.Blazor.addEventListener === "function") {
+        window.Blazor.addEventListener("enhancedload", function () { tickCountdowns(); syncAllOtp(); });
+    }
+    window.addEventListener("pageshow", function () { tickCountdowns(); syncAllOtp(); });
 })();

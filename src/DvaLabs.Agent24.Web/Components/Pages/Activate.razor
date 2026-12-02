@@ -1,0 +1,286 @@
+@page "/activate"
+@layout AuthLayout
+@using DvaLabs.Agent24.Application.Abstractions
+@using DvaLabs.Agent24.Application.Auth
+@using DvaLabs.Agent24.Infrastructure.Auth
+@using DvaLabs.Agent24.Web.Components.Auth
+@using Microsoft.AspNetCore.Http
+@inject ActivationJourney Journey
+@inject IHttpContextAccessor HttpContextAccessor
+@inject NavigationManager Navigation
+@inject TimeProvider Clock
+
+@* Activation du compte par code à 6 chiffres (ADR-015), rendu statique SSR (ADR-009) : trois formulaires POST nommés
+   (activate, resend, change-email), aucun composant interactif. Le compte à activer vient du cookie protégé du parcours
+   (PendingActivation), jamais de l'URL : sans cookie valide, on retourne à la connexion.
+   Le JavaScript (auth.js) n'ajoute que de l'aide : saisie guidée, collage, décompte du renvoi. Le délai de 60 s est imposé
+   par le serveur dans tous les cas. *@
+
+@if (EditingEmail)
+{
+    <PageTitle>@AuthMessages.ChangeEmailPageTitle</PageTitle>
+}
+else
+{
+    <PageTitle>@AuthMessages.ActivatePageTitle</PageTitle>
+}
+
+@if (_account is not null)
+{
+    if (EditingEmail)
+    {
+        <AuthCard>
+            <div class="auth-card__badge"><IconBadge Icon="AuthIconKind.Envelope" Size="64" /></div>
+            <h1 class="auth-title--tight">@AuthMessages.ChangeEmailTitle</h1>
+            <p class="auth-card__lead">@AuthMessages.ChangeEmailIntro</p>
+
+            @* novalidate : les messages viennent du serveur (français), pas des bulles du navigateur. *@
+            <EditForm Model="EmailInput" FormName="change-email" method="post" OnSubmit="HandleChangeEmail" class="auth-stack" novalidate="novalidate">
+                <InlineAlert Message="@_alert" />
+
+                <TextField @bind-Value="EmailInput.Email" Label="@AuthMessages.NewEmailLabel" Icon="AuthIconKind.Envelope"
+                           Type="email" Autocomplete="email" Placeholder="@AuthMessages.EmailPlaceholder" Required="true"
+                           spellcheck="false" autocapitalize="none" />
+
+                <PrimaryButton BusyLabel="@AuthMessages.ChangeEmailBusy">@AuthMessages.ChangeEmailSubmit</PrimaryButton>
+            </EditForm>
+
+            <p class="auth-card__footer auth-card__footer--link"><a href="/activate"><span aria-hidden="true">←</span> @AuthMessages.BackToActivation</a></p>
+        </AuthCard>
+    }
+    else
+    {
+        <AuthCard>
+            <div class="auth-card__badge"><IconBadge Icon="AuthIconKind.Envelope" Size="64" /></div>
+            <h1 class="auth-title--tight">@AuthMessages.ActivateTitle</h1>
+            <p id="activate-intro" class="auth-card__lead">@AuthMessages.ActivateIntroBefore<strong>@_account.Email</strong>@AuthMessages.ActivateIntroAfter</p>
+
+            <EditForm Model="CodeInput" FormName="activate" method="post" OnSubmit="HandleActivate" class="auth-stack" novalidate="novalidate">
+                <InlineNotice Message="@Notice" />
+                <InlineAlert Message="@_alert" />
+
+                <OtpInput @bind-Value="CodeInput.Code" Label="@AuthMessages.CodeLabel" Error="@_codeError"
+                          DescribedBy="activate-intro" Autofocus="true" />
+
+                <PrimaryButton BusyLabel="@AuthMessages.ActivateBusy">@AuthMessages.ActivateSubmit</PrimaryButton>
+            </EditForm>
+
+            @* Hors du formulaire de saisie (pas de formulaires imbriqués). Sans JavaScript, le bouton reste utilisable et le
+               serveur répond « patientez » si le délai court encore ; le décompte (masqué sans JavaScript) est tenu par auth.js
+               à partir de data-retry-at, corrigé de l'écart d'horloge grâce à data-server-now. *@
+            <div class="auth-resend">
+                <form method="post" @onsubmit="HandleResend" @formname="resend">
+                    <AntiforgeryToken />
+                    <button type="submit" class="auth-linkbtn" data-auth-resend
+                            data-retry-at="@RetryAtIso" data-server-now="@ServerNowIso">
+                        @AuthMessages.ResendCode<span class="auth-linkbtn__timer" data-auth-timer>@TimerText</span>
+                    </button>
+                </form>
+                <a class="auth-resend__link" href="/activate?step=email">@AuthMessages.ChangeEmail</a>
+            </div>
+
+            <p class="auth-card__footer auth-card__footer--link"><a href="/register"><span aria-hidden="true">←</span> @AuthMessages.BackToRegister</a></p>
+        </AuthCard>
+    }
+}
+
+@code {
+    private const string NoticeResent = "resent";
+    private const string NoticeEmailChanged = "email-changed";
+
+    private PendingAccount? _account;
+    private DateTimeOffset _now;
+    private string? _alert;
+    private string? _codeError;
+
+    /// <summary>« ?step=email » : écran « Modifier l'e-mail » (un simple drapeau d'affichage, rien de sensible dans l'URL).</summary>
+    [SupplyParameterFromQuery(Name = "step")]
+    private string? Step { get; set; }
+
+    /// <summary>Avis après une redirection (« resent », « email-changed ») : le texte affiché est fixe, jamais celui de l'URL.</summary>
+    [SupplyParameterFromQuery(Name = "notice")]
+    private string? NoticeKey { get; set; }
+
+    private ActivateInput? _codeInput;
+
+    [SupplyParameterFromForm(FormName = "activate")]
+    private ActivateInput CodeInput { get => _codeInput ??= new(); set => _codeInput = value; }
+
+    private ChangeEmailInput? _emailInput;
+
+    [SupplyParameterFromForm(FormName = "change-email")]
+    private ChangeEmailInput EmailInput { get => _emailInput ??= new(); set => _emailInput = value; }
+
+    private bool EditingEmail => string.Equals(Step, "email", StringComparison.OrdinalIgnoreCase);
+
+    private string? ClientIp => HttpContextAccessor.HttpContext?.Connection.RemoteIpAddress?.ToString();
+
+    // --- Renvoi : le délai restant vient de la date du dernier envoi (base), comptée à l'heure du serveur. ---
+
+    private TimeSpan ResendRemaining => ActivationCountdown.Remaining(_account?.ResendAvailableAt, _now);
+
+    private string? RetryAtIso =>
+        ResendRemaining > TimeSpan.Zero ? ActivationCountdown.ToIso(_account!.ResendAvailableAt!.Value) : null;
+
+    private string? ServerNowIso => RetryAtIso is null ? null : ActivationCountdown.ToIso(_now);
+
+    /// <summary>« (0:42) » juste après le libellé ; auth.js le tient à jour, le CSS le masque sans JavaScript.</summary>
+    private string TimerText => ResendRemaining > TimeSpan.Zero ? $" ({ActivationCountdown.Format(ResendRemaining)})" : "";
+
+    /// <summary>
+    /// Avis « code envoyé » après une redirection. Affiché seulement tant que le délai de renvoi court : un rechargement
+    /// de la page bien plus tard ne prétend pas qu'un code vient d'être envoyé.
+    /// </summary>
+    private string? Notice =>
+        _account is null || ResendRemaining <= TimeSpan.Zero
+            ? null
+            : NoticeKey switch
+            {
+                NoticeResent => AuthMessages.ResendSent(_account.Email),
+                NoticeEmailChanged => AuthMessages.EmailChanged(_account.Email),
+                _ => null,
+            };
+
+    protected override async Task OnInitializedAsync()
+    {
+        _now = Clock.GetUtcNow();
+        _account = await Journey.CurrentAsync();
+
+        // Pas de parcours valide (cookie absent, expiré, compte déjà activé) : la connexion. Le balisage ci-dessus ne
+        // rend rien sans compte, et chaque gestionnaire vérifie lui aussi : rien ne dépend de l'arrêt du rendu.
+        if (_account is null)
+            Navigation.NavigateTo("/login");
+    }
+
+    private async Task HandleActivate()
+    {
+        if (_account is null)
+        {
+            Navigation.NavigateTo("/login");
+            return;
+        }
+
+        var attempt = await Journey.SubmitCodeAsync(CodeInput.Code, ClientIp);
+        switch (attempt.Step)
+        {
+            case ActivationStep.Succeeded:
+                // Compte activé et session ouverte par la même requête : le cookie de connexion part avec cette redirection.
+                Navigation.NavigateTo("/");
+                return;
+
+            case ActivationStep.NoJourney:
+                Navigation.NavigateTo("/login");
+                return;
+
+            case ActivationStep.MalformedCode:
+                _codeError = AuthMessages.CodeMalformed; // la saisie est conservée : l'utilisateur la complète
+                break;
+
+            case ActivationStep.WrongCode:
+                _codeError = AuthMessages.CodeWrong(attempt.AttemptsRemaining);
+                CodeInput.Code = "";
+                break;
+
+            case ActivationStep.Expired:
+                _codeError = AuthMessages.CodeExpired;
+                CodeInput.Code = "";
+                break;
+
+            case ActivationStep.Blocked:
+                _codeError = AuthMessages.CodeBlocked;
+                CodeInput.Code = "";
+                break;
+
+            case ActivationStep.RateLimited:
+                _alert = AuthMessages.ActivateRateLimited(attempt.RetryAfter);
+                break;
+        }
+    }
+
+    private async Task HandleResend()
+    {
+        var result = await Journey.ResendAsync(ClientIp);
+        if (result is null)
+        {
+            Navigation.NavigateTo("/login");
+            return;
+        }
+
+        switch (result.Status)
+        {
+            case ResendStatus.Sent:
+                // Redirection (et non réaffichage) : recharger la page ne renvoie pas de code. Le décompte repart de la base.
+                Navigation.NavigateTo("/activate?notice=" + NoticeResent);
+                return;
+
+            case ResendStatus.TooSoon:
+                _alert = AuthMessages.ResendTooSoon(result.RetryAfter);
+                // Le décompte affiché prend le délai réellement restant (le code a pu être envoyé depuis une autre page).
+                if (_account is not null)
+                    _account = _account with { ResendAvailableAt = _now + result.RetryAfter };
+                break;
+
+            case ResendStatus.RateLimited:
+                _alert = AuthMessages.ResendRateLimited(result.RetryAfter);
+                break;
+
+            default:
+                Navigation.NavigateTo("/login");
+                return;
+        }
+    }
+
+    private async Task HandleChangeEmail()
+    {
+        if (string.IsNullOrWhiteSpace(EmailInput.Email))
+        {
+            _alert = AuthMessages.EmailRequired;
+            return;
+        }
+
+        var result = await Journey.ChangeEmailAsync(EmailInput.Email, ClientIp);
+        if (result is null)
+        {
+            Navigation.NavigateTo("/login");
+            return;
+        }
+
+        switch (result.Status)
+        {
+            case ChangeEmailStatus.Changed:
+                // Retour à l'écran du code : il affiche la nouvelle adresse, lue en base.
+                Navigation.NavigateTo("/activate?notice=" + NoticeEmailChanged);
+                return;
+
+            case ChangeEmailStatus.InvalidEmail:
+                _alert = AuthMessages.EmailInvalid;
+                break;
+
+            case ChangeEmailStatus.SameEmail:
+                _alert = AuthMessages.ChangeEmailSame;
+                break;
+
+            case ChangeEmailStatus.EmailAlreadyUsed:
+                _alert = RegistrationResult.EmailAlreadyUsedMessage;
+                break;
+
+            case ChangeEmailStatus.RateLimited:
+                _alert = AuthMessages.ChangeEmailRateLimited(result.RetryAfter);
+                break;
+
+            default:
+                Navigation.NavigateTo("/login");
+                return;
+        }
+    }
+
+    private sealed class ActivateInput
+    {
+        public string Code { get; set; } = "";
+    }
+
+    private sealed class ChangeEmailInput
+    {
+        public string Email { get; set; } = "";
+    }
+}

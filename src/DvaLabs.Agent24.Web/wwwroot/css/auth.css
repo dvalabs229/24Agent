@@ -700,3 +700,187 @@ body:has(.auth-layout) {
     bottom: calc(12% - 20.28vw);
   }
 }
+
+/* ---------- Activation du compte : code à 6 chiffres, renvoi, avis (A3.4) ---------- */
+
+.auth-card__badge {
+  margin-bottom: 1.5rem;
+}
+
+.auth-card h1.auth-title--tight {
+  margin-bottom: 0.75rem;
+}
+
+.auth-card__lead {
+  margin: 0 0 1.25rem;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.auth-card__lead strong {
+  font-weight: 600;
+  color: var(--text-default);
+  overflow-wrap: anywhere; /* une adresse longue ne fait pas déborder la colonne */
+}
+
+/*
+ * OtpInput : UN seul <input> réel, posé au-dessus de 6 cases décoratives. Les chiffres tombent au centre des cases grâce à
+ * l'espacement des lettres : pas de police à chasse fixe, mais les chiffres tabulaires de Space Grotesk (620/1000 em).
+ * Largeur d'une case = (largeur - 5 écarts) / 6, lue sur le conteneur (unités cqw).
+ * L'enveloppe rogne (overflow) ce qui dépasse : l'input est volontairement plus large que les cases, sinon l'espacement
+ * qui suit le dernier chiffre ferait défiler le champ. Sa marge négative laisse la place au halo sans décaler la page.
+ */
+.auth-otp {
+  --otp-count: 6;
+  --otp-gap: 0.625rem;
+  --otp-cell-height: 4rem;
+  --otp-halo: 4px;
+  --otp-digit: 0.62em;
+  --otp-cell: calc((100cqw - (var(--otp-count) - 1) * var(--otp-gap)) / var(--otp-count));
+  position: relative;
+  container-type: inline-size;
+  margin: calc(var(--otp-halo) * -1);
+  padding: var(--otp-halo);
+  overflow: hidden;
+}
+
+.auth-otp__cells {
+  display: grid;
+  grid-template-columns: repeat(var(--otp-count), minmax(0, 1fr));
+  gap: var(--otp-gap);
+}
+
+.auth-otp__cell {
+  box-sizing: border-box;
+  height: var(--otp-cell-height);
+  background: var(--field-bg);
+  border: 1px solid var(--field-border);
+  border-radius: var(--radius-field);
+}
+
+.auth-otp__input {
+  position: absolute;
+  top: var(--otp-halo);
+  left: var(--otp-halo);
+  width: calc(100% - 2 * var(--otp-halo) + 3rem);
+  height: var(--otp-cell-height);
+  margin: 0;
+  padding: 0 0 0 calc(var(--otp-cell) / 2 - var(--otp-digit) / 2);
+  font-family: var(--font-display);
+  font-size: 1.75rem; /* ≥ 16 px : pas de zoom automatique d'iOS */
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+  letter-spacing: calc(var(--otp-cell) + var(--otp-gap) - var(--otp-digit));
+  color: var(--text-default);
+  caret-color: var(--brand-dark);
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  outline: none; /* le focus est montré par les cases (voir plus bas) */
+  text-overflow: clip;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+/* Navigateur sans unités cqw : alignement approché pour la largeur maximale (400 px), la saisie reste utilisable. */
+@supports not (width: 1cqw) {
+  .auth-otp__input {
+    padding-left: 1.25rem;
+    letter-spacing: 3.1rem;
+  }
+}
+
+/* Sans JavaScript : toutes les cases s'encadrent quand le champ a le focus. */
+.auth-otp:not([data-otp-ready]):focus-within .auth-otp__cell {
+  border-color: var(--brand-dark);
+}
+
+/* Avec auth.js : seule la case en cours (is-active, selon le nombre de chiffres saisis) : cadre sombre et halo ambre. */
+.auth-otp:focus-within .auth-otp__cell.is-active {
+  border: 2px solid var(--brand-dark);
+  box-shadow: 0 0 0 var(--otp-halo) rgba(255, 178, 36, 0.5);
+}
+
+.auth-otp--invalid .auth-otp__cell {
+  border-color: var(--brand-danger);
+}
+
+/* Avis neutre (« Un nouveau code a été envoyé ») : ambre clair, pour ne pas ressembler à une erreur. */
+.auth-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+  padding: 0.75rem var(--space-4);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--text-default);
+  background: #F8E6C3;
+  border: 1px solid var(--brand-amber);
+  border-radius: var(--radius-field);
+}
+
+.auth-notice svg {
+  flex: none;
+  margin-top: 0.0625rem;
+}
+
+.auth-notice__text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Ligne « Renvoyer le code (0:42) » / « Modifier l'e-mail ». */
+.auth-resend {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-top: 1.25rem;
+  font-size: 0.9375rem;
+}
+
+.auth-resend form {
+  margin: 0;
+}
+
+.auth-linkbtn {
+  padding: 0;
+  font: inherit;
+  font-weight: 600;
+  color: var(--text-default);
+  background: none;
+  border: 0;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  cursor: pointer;
+}
+
+/* Décompte en cours (aria-disabled posé par auth.js) : même aspect que la maquette, curseur « interdit ». */
+.auth-linkbtn[aria-disabled="true"] {
+  cursor: not-allowed;
+}
+
+.auth-resend__link {
+  font-weight: 600;
+  color: var(--link-secondary);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.auth-card__footer.auth-card__footer--link {
+  font-size: 0.9375rem;
+}
+
+.auth-card__footer--link a {
+  font-weight: 600;
+}
+
+/* Sans JavaScript le décompte ne tournerait pas : on le masque, le serveur dit combien attendre si l'on clique trop tôt. */
+@media (scripting: none) {
+  .auth-linkbtn__timer {
+    display: none;
+  }
+}

@@ -1,0 +1,15 @@
+@* Avis qui n'est pas une erreur (« Un nouveau code a été envoyé »). Rien n'est rendu s'il est vide.
+   role="status" : annoncé poliment par les lecteurs d'écran, sans interrompre ; l'icône évite que la couleur soit le seul indice.
+   Pendant de InlineAlert, qui garde le rouge et role="alert" pour les erreurs. *@
+@if (!string.IsNullOrEmpty(Message))
+{
+    <div class="auth-notice" role="status">
+        <AuthIcon Kind="AuthIconKind.Check" Size="20" />
+        <div class="auth-notice__text">@Message</div>
+    </div>
+}
+
+@code {
+    /// <summary>Texte de l'avis.</summary>
+    [Parameter] public string? Message { get; set; }
+}

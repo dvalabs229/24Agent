@@ -93,6 +93,8 @@ public static class AuthSetup
         // Parcours d'activation en cours (cookie protégé de 30 min, A3.3) ; l'accès au contexte HTTP est ambiant.
         services.AddHttpContextAccessor();
         services.AddScoped<PendingActivation>();
+        // Écran /activate (A3.4) : relie ce cookie aux services d'activation et ouvre la session après un code exact.
+        services.AddScoped<ActivationJourney>();
         return services;
     }
 
