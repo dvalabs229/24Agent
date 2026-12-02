@@ -67,7 +67,15 @@ public sealed class TestBrowser : IDisposable
     private static async Task<PageResponse> ReadAsync(HttpResponseMessage response, CancellationToken ct)
     {
         // En-tête brut : « /\hôte » ou « //hôte » ne doivent pas être « corrigés » par l'analyse typée du client.
-        var rawLocation = response.Headers.NonValidated.TryGetValue("Location", out var values) ? values.ToString() : null;
+        string? rawLocation = null;
+        foreach (var header in response.Headers.NonValidated)
+        {
+            if (string.Equals(header.Key, "Location", StringComparison.OrdinalIgnoreCase))
+            {
+                rawLocation = header.Value.ToString();
+                break;
+            }
+        }
         var body = await response.Content.ReadAsStringAsync(ct);
 
         var headers = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);

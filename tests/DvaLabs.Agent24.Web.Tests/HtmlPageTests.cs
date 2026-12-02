@@ -178,15 +178,15 @@ public sealed class HtmlPageTests
     }
 
     [Fact]
-    public void The_fake_sender_reads_the_activation_code_and_ignores_other_messages()
+    public async Task The_fake_sender_reads_the_activation_code_and_ignores_other_messages()
     {
         var sender = new FakeEmailSender();
-        sender.SendAsync(new DvaLabs.Agent24.Application.Abstractions.EmailMessage(
-            "awa@example.test", "Réinitialisation", "<p/>", "Lien : https://app.test/reset-password?token=ab123456cd")).Wait();
+        await sender.SendAsync(new DvaLabs.Agent24.Application.Abstractions.EmailMessage(
+            "awa@example.test", "Réinitialisation", "<p/>", "Lien : https://app.test/reset-password?token=ab123456cd"));
         Assert.Null(sender.LastActivationCodeFor("awa@example.test"));
 
-        sender.SendAsync(new DvaLabs.Agent24.Application.Abstractions.EmailMessage(
-            "Awa@Example.test", "Votre code d’activation 24Agent", "<p/>", "Bonjour,\n\n    482913\n\nCe code est valable 15 minutes.")).Wait();
+        await sender.SendAsync(new DvaLabs.Agent24.Application.Abstractions.EmailMessage(
+            "Awa@Example.test", "Votre code d’activation 24Agent", "<p/>", "Bonjour,\n\n    482913\n\nCe code est valable 15 minutes."));
 
         Assert.Equal("482913", sender.LastActivationCodeFor("awa@example.test"));
         Assert.Null(sender.LastActivationCodeFor("autre@example.test"));
