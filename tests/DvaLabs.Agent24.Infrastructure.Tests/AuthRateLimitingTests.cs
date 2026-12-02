@@ -26,6 +26,7 @@ public class AuthRateLimitingTests
     [InlineData("/reset-password")]
     [InlineData("/LOGIN")]
     [InlineData("/reset-password/abc")]
+    [InlineData("/reset-password/done")]
     public void Authentication_pages_are_recognized(string path)
     {
         Assert.True(AuthRoutes.IsAuthPath(path));

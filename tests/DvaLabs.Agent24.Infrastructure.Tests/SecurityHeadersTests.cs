@@ -42,6 +42,7 @@ public class SecurityHeadersTests
     [InlineData("/activate")]
     [InlineData("/forgot-password")]
     [InlineData("/reset-password")]
+    [InlineData("/reset-password/done")]
     public async Task Authentication_pages_send_no_referrer(string path)
     {
         var (context, _) = await RunAsync(path);

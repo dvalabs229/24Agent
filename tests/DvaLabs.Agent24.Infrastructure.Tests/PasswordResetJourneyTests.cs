@@ -237,6 +237,8 @@ public sealed class PasswordResetJourneyTests
 
         public Task<bool> ValidateTokenAsync(Guid userId, string token, CancellationToken ct = default) => throw new NotSupportedException();
 
+        public Task<string?> FindEmailForTokenAsync(Guid userId, string token, CancellationToken ct = default) => throw new NotSupportedException();
+
         public Task<PasswordResetResult> ResetAsync(Guid userId, string token, string newPassword, CancellationToken ct = default) =>
             throw new NotSupportedException();
     }

@@ -168,6 +168,30 @@ public static class AuthMessages
     public static string ResetResendRateLimited(TimeSpan wait) =>
         $"Trop de demandes. Réessayez dans {ActivationCountdown.Describe(wait)}.";
 
+    // --- Nouveau mot de passe, « Lien expiré », « Mot de passe modifié » (A4.2b) ---
+    public const string ResetPageTitle = "Nouveau mot de passe - 24Agent";
+    public const string ResetTitle = "Nouveau mot de passe";
+
+    // Phrase coupée autour de l'adresse du compte (affichée en gras).
+    public const string ResetIntroBefore = "Choisissez un nouveau mot de passe pour ";
+    public const string ResetIntroAfter = ".";
+
+    public const string ResetPasswordLabel = "Nouveau mot de passe";
+    public const string ResetConfirmLabel = "Confirmer le mot de passe";
+    public const string ResetSubmit = "Réinitialiser le mot de passe";
+    public const string ResetBusy = "Réinitialisation en cours…";
+    public const string PasswordConfirmationRequired = "Confirmez le nouveau mot de passe.";
+    public const string PasswordsDoNotMatch = "Les deux mots de passe ne sont pas identiques.";
+
+    public const string ResetExpiredPageTitle = "Lien expiré - 24Agent";
+    public const string ResetExpiredTitle = "Lien expiré";
+    public const string ResetExpiredText = "Ce lien de réinitialisation a expiré ou a déjà été utilisé.";
+    public const string ResetRequestNewLink = "Demander un nouveau lien";
+
+    public const string ResetDonePageTitle = "Mot de passe modifié - 24Agent";
+    public const string ResetDoneTitle = "Mot de passe modifié";
+    public const string ResetDoneText = "Votre mot de passe a été réinitialisé. Vous pouvez maintenant vous connecter.";
+
     // --- Pages légales provisoires (structure définitive, contenu à compléter) ---
     public const string LegalBackToRegister = "Retour à la création du compte";
     public const string LegalVersionLabel = "Version";

@@ -160,6 +160,9 @@ internal sealed class AuthTestHost : IDisposable
     public Task<bool> ValidateResetTokenAsync(Guid userId, string token) =>
         RunAsync(sp => sp.GetRequiredService<IPasswordResetService>().ValidateTokenAsync(userId, token));
 
+    public Task<string?> FindResetEmailAsync(Guid userId, string token) =>
+        RunAsync(sp => sp.GetRequiredService<IPasswordResetService>().FindEmailForTokenAsync(userId, token));
+
     public Task<PasswordResetResult> ResetPasswordAsync(Guid userId, string token, string newPassword) =>
         RunAsync(sp => sp.GetRequiredService<IPasswordResetService>().ResetAsync(userId, token, newPassword));
 

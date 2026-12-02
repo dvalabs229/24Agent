@@ -423,6 +423,87 @@ public sealed class PasswordResetServiceTests : IDisposable
         Assert.Equal(PasswordResetStatus.InvalidToken, (await host.ResetPasswordAsync(user.Id, token, NewPassword)).Status);
     }
 
+    // ───────────── Adresse du compte pour un lien valide (écran « Nouveau mot de passe », A4.2b) ─────────────
+
+    [Fact]
+    public async Task A_fresh_link_gives_the_account_address_and_looking_it_up_does_not_consume_the_link()
+    {
+        var (host, userId, token) = await ActivatedWithLinkAsync();
+
+        Assert.Equal(Email, await host.FindResetEmailAsync(userId, token));
+        Assert.Equal(Email, await host.FindResetEmailAsync(userId, token));
+
+        Assert.True((await host.ResetPasswordAsync(userId, token, NewPassword)).Succeeded);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("pas-un-jeton")]
+    [InlineData("AAAA")]
+    public async Task Garbage_tokens_give_no_address(string token)
+    {
+        var (host, userId, _) = await ActivatedWithLinkAsync();
+
+        Assert.Null(await host.FindResetEmailAsync(userId, token));
+    }
+
+    [Fact]
+    public async Task A_tampered_oversized_or_foreign_token_gives_no_address()
+    {
+        var (host, userId, token) = await ActivatedWithLinkAsync();
+        var tampered = token[..^4] + (token.EndsWith("AAAA", StringComparison.Ordinal) ? "BBBB" : "AAAA");
+        await host.ActivateAsync("moussa@example.com", "Garage Moussa");
+        var moussa = await host.UserAsync("moussa@example.com");
+
+        Assert.Null(await host.FindResetEmailAsync(userId, tampered));
+        Assert.Null(await host.FindResetEmailAsync(userId, new string('A', 100_000)));
+        Assert.Null(await host.FindResetEmailAsync(moussa.Id, token)); // jeton lié à son compte : l'adresse d'un autre reste cachée
+        Assert.Equal(Email, await host.FindResetEmailAsync(userId, token));
+    }
+
+    [Fact]
+    public async Task An_unknown_or_empty_user_id_gives_no_address()
+    {
+        var (host, _, token) = await ActivatedWithLinkAsync();
+
+        Assert.Null(await host.FindResetEmailAsync(Guid.NewGuid(), token));
+        Assert.Null(await host.FindResetEmailAsync(Guid.Empty, token));
+    }
+
+    [Fact]
+    public async Task An_expired_link_gives_no_address()
+    {
+        var (host, userId, token) = await ActivatedWithLinkAsync(
+            s => s.Configure<PasswordResetTokenProviderOptions>(o => o.TokenLifespan = TimeSpan.FromSeconds(-1)));
+
+        Assert.Null(await host.FindResetEmailAsync(userId, token));
+    }
+
+    [Fact]
+    public async Task A_link_already_used_gives_no_address()
+    {
+        var (host, userId, token) = await ActivatedWithLinkAsync();
+        Assert.True((await host.ResetPasswordAsync(userId, token, NewPassword)).Succeeded);
+
+        Assert.Null(await host.FindResetEmailAsync(userId, token));
+    }
+
+    [Fact]
+    public async Task A_non_activated_account_gives_no_address_even_with_a_genuine_token()
+    {
+        var host = NewHost();
+        Assert.True((await host.RegisterAsync()).Succeeded);
+        var user = await host.UserAsync(Email);
+        var token = await host.RunAsync(async sp =>
+        {
+            var users = sp.GetRequiredService<UserManager<ApplicationUser>>();
+            return await users.GeneratePasswordResetTokenAsync((await users.FindByIdAsync(user.Id.ToString()))!);
+        });
+
+        Assert.Null(await host.FindResetEmailAsync(user.Id, token));
+    }
+
     // ───────────── Réinitialisation ─────────────
 
     [Fact]

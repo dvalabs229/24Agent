@@ -1,0 +1,19 @@
+@* Lien ayant l'apparence du bouton principal (fond sombre, flèche ambre) : simple navigation, sans JavaScript.
+   Même gabarit que PrimaryButton (classe auth-btn) ; utilisé là où le bouton ne soumet rien (« Se connecter », « Demander un nouveau lien »). *@
+<a @attributes="Attributes" href="@Href" class="auth-btn">
+    <span class="auth-btn__label">@ChildContent</span>
+    <svg class="auth-btn__arrow" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+        <path d="M3 12h17" />
+        <path d="m14.5 6.5 5.5 5.5-5.5 5.5" />
+    </svg>
+</a>
+
+@code {
+    /// <summary>Destination (chemin relatif de l'application).</summary>
+    [Parameter, EditorRequired] public string Href { get; set; } = "";
+
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>Attributs HTML supplémentaires (placés avant ceux du composant : ceux-ci l'emportent).</summary>
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? Attributes { get; set; }
+}

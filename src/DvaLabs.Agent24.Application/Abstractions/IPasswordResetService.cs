@@ -65,6 +65,13 @@ public interface IPasswordResetService
     Task<bool> ValidateTokenAsync(Guid userId, string token, CancellationToken ct = default);
 
     /// <summary>
+    /// Comme <see cref="ValidateTokenAsync"/>, mais renvoie l'adresse du compte quand le lien est utilisable (null sinon : lien invalide,
+    /// expiré, déjà utilisé, compte inconnu ou non activé, sans distinction). Sert à l'écran « Nouveau mot de passe » (« … pour awa@… »).
+    /// L'adresse n'est donnée qu'à celui qui détient un jeton valide : aucune information sur un compte sans le lien.
+    /// </summary>
+    Task<string?> FindEmailForTokenAsync(Guid userId, string token, CancellationToken ct = default);
+
+    /// <summary>
     /// Change le mot de passe si le jeton est valide et le mot de passe conforme (<c>PasswordRules</c>). Le jeton n'est consommé
     /// qu'en cas de succès. Les sessions existantes sont invalidées et un e-mail « mot de passe modifié » est mis en file.
     /// </summary>

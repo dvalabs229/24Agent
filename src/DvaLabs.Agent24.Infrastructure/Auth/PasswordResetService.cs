@@ -70,6 +70,15 @@ public sealed class PasswordResetService(
         return user is not null && await VerifyTokenAsync(user, token);
     }
 
+    public async Task<string?> FindEmailForTokenAsync(Guid userId, string token, CancellationToken ct = default)
+    {
+        var user = await FindActivatedUserAsync(userId);
+        if (user is not { Email: { Length: > 0 } email } || !await VerifyTokenAsync(user, token))
+            return null;
+
+        return email;
+    }
+
     public async Task<PasswordResetResult> ResetAsync(Guid userId, string token, string newPassword, CancellationToken ct = default)
     {
         // Le jeton d'abord : un lien invalide ne doit rien apprendre de plus (ni règles de mot de passe, ni état du compte).

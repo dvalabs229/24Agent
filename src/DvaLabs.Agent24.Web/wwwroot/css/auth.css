@@ -930,3 +930,14 @@ body:has(.auth-layout) {
     display: none;
   }
 }
+
+/* ---------- Nouveau mot de passe et fin de parcours (A4.2b) ---------- */
+
+/* LinkButton : un lien qui a l'apparence du bouton principal (navigation simple, utilisable sans JavaScript). */
+a.auth-btn {
+  text-decoration: none;
+}
+
+a.auth-btn:hover {
+  background: var(--btn-hover);
+}
