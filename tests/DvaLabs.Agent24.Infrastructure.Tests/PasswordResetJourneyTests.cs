@@ -82,7 +82,7 @@ public sealed class PasswordResetJourneyTests
 
         Assert.Equal(ForgotPasswordStep.InvalidEmail, outcome.Step);
         Assert.Empty(_resets.Requests);
-        Assert.Empty(http.Response.Headers.SetCookie);
+        Assert.Equal(0, http.Response.Headers.SetCookie.Count); // StringValues : Assert.Empty le lirait comme une chaîne null
     }
 
     [Fact]
@@ -94,7 +94,7 @@ public sealed class PasswordResetJourneyTests
         var outcome = await journey.RequestAsync("pas-une-adresse", null);
 
         Assert.Equal(ForgotPasswordStep.InvalidEmail, outcome.Step);
-        Assert.Empty(http.Response.Headers.SetCookie);
+        Assert.Equal(0, http.Response.Headers.SetCookie.Count); // StringValues : Assert.Empty le lirait comme une chaîne null
     }
 
     [Fact]
@@ -107,7 +107,7 @@ public sealed class PasswordResetJourneyTests
 
         Assert.Equal(ForgotPasswordStep.RateLimited, outcome.Step);
         Assert.Equal(TimeSpan.FromMinutes(4), outcome.RetryAfter);
-        Assert.Empty(http.Response.Headers.SetCookie);
+        Assert.Equal(0, http.Response.Headers.SetCookie.Count); // StringValues : Assert.Empty le lirait comme une chaîne null
     }
 
     [Fact]
@@ -154,7 +154,7 @@ public sealed class PasswordResetJourneyTests
 
         Assert.Equal(ResendResetStep.TooSoon, outcome.Step);
         Assert.Equal(TimeSpan.FromSeconds(42), outcome.RetryAfter);
-        Assert.Empty(http.Response.Headers.SetCookie);
+        Assert.Equal(0, http.Response.Headers.SetCookie.Count); // StringValues : Assert.Empty le lirait comme une chaîne null
         Assert.Equal(T0 + PasswordResetPolicy.ResendCooldown, NewRequest().Journey.Current()!.ResendAvailableAt);
     }
 
@@ -186,7 +186,7 @@ public sealed class PasswordResetJourneyTests
 
         Assert.Equal(ResendResetStep.RateLimited, outcome.Step);
         Assert.Equal(TimeSpan.FromMinutes(2), outcome.RetryAfter);
-        Assert.Empty(http.Response.Headers.SetCookie);
+        Assert.Equal(0, http.Response.Headers.SetCookie.Count); // StringValues : Assert.Empty le lirait comme une chaîne null
     }
 
     [Fact]

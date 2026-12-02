@@ -45,13 +45,17 @@ public sealed class PasswordResetThrottleModelTests : IDisposable
     [Fact]
     public async Task There_is_only_one_row_per_address()
     {
-        await using var db = _db.CreateContext(null);
-        db.PasswordResetThrottles.Add(new PasswordResetThrottle(Hash, T0));
-        await db.SaveChangesAsync();
+        await using (var db = _db.CreateContext(null))
+        {
+            db.PasswordResetThrottles.Add(new PasswordResetThrottle(Hash, T0));
+            await db.SaveChangesAsync();
+        }
 
-        db.PasswordResetThrottles.Add(new PasswordResetThrottle(Hash, T0.AddSeconds(5)));
+        // Autre contexte : sur le même, EF refuserait dès l'Add (clé déjà suivie) sans atteindre la contrainte d'unicité testée ici.
+        await using var second = _db.CreateContext(null);
+        second.PasswordResetThrottles.Add(new PasswordResetThrottle(Hash, T0.AddSeconds(5)));
 
-        await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
+        await Assert.ThrowsAsync<DbUpdateException>(() => second.SaveChangesAsync());
     }
 
     [Fact]
