@@ -105,9 +105,16 @@ public static class Journeys
     public static void AssertTokenNotEchoed(string linkPathAndQuery, PageResponse page)
     {
         var token = TokenOf(linkPathAndQuery);
-        Assert.DoesNotContain(token, page.Body, StringComparison.Ordinal);
-        Assert.DoesNotContain(Uri.EscapeDataString(token), page.Body, StringComparison.Ordinal);
-        Assert.DoesNotContain(WebUtility.HtmlEncode(token), page.Body, StringComparison.Ordinal);
+        foreach (var form in new[] { token, Uri.EscapeDataString(token), WebUtility.HtmlEncode(token) })
+        {
+            var at = page.Body.IndexOf(form, StringComparison.Ordinal);
+            if (at >= 0)
+            {
+                // Le message montre le HTML juste AVANT le jeton (jamais le jeton lui-même) : on voit quel élément le réécrit.
+                var before = page.Body[Math.Max(0, at - 200)..at];
+                Assert.Fail($"Jeton réécrit dans la page. HTML juste avant : …{before}");
+            }
+        }
     }
 
     private static string QueryValue(string pathAndQuery, string name) =>

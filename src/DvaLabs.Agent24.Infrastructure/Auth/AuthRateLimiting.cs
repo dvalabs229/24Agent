@@ -39,8 +39,12 @@ public static class AuthRateLimiting
         rate.OnRejected = async (context, ct) =>
         {
             var response = context.HttpContext.Response;
-            if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
-                response.Headers["Retry-After"] = ((int)Math.Ceiling(retryAfter.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
+            // La fenêtre glissante ne fournit pas toujours MetadataName.RetryAfter : à défaut, on annonce la fenêtre entière,
+            // après laquelle il y a certainement de nouveau de la place. Le 429 porte donc toujours un Retry-After > 0.
+            var retrySeconds = context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter)
+                ? (int)Math.Ceiling(retryAfter.TotalSeconds)
+                : limits.Routes.WindowSeconds;
+            response.Headers["Retry-After"] = Math.Max(1, retrySeconds).ToString(CultureInfo.InvariantCulture);
             response.ContentType = "text/plain; charset=utf-8";
             await response.WriteAsync(RejectionMessage, ct);
         };
