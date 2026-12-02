@@ -884,3 +884,49 @@ body:has(.auth-layout) {
     display: none;
   }
 }
+
+/* ---------- Mot de passe oublié : « E-mail envoyé » (A4.2a) ---------- */
+
+/* Bouton secondaire de la maquette : fond blanc, bord beige, texte brun. Même gabarit que .auth-btn. */
+.auth-btn-outline {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: var(--button-height);
+  padding: 0 var(--space-6);
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--text-muted);
+  background: var(--field-bg);
+  border: 1px solid var(--field-border);
+  border-radius: var(--radius-button);
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.auth-btn-outline:hover:not([aria-disabled="true"]) {
+  background: #FBF8F1;
+}
+
+/* Décompte en cours (aria-disabled posé par auth.js) : le bouton reste focalisable mais n'envoie rien. */
+.auth-btn-outline[aria-disabled="true"] {
+  cursor: not-allowed;
+}
+
+.auth-resend-block {
+  margin-top: 1.5rem;
+}
+
+.auth-resend-block form {
+  margin: 0;
+}
+
+/* Sans JavaScript le décompte ne tournerait pas : masqué (le serveur dit combien attendre si l'on clique trop tôt). */
+@media (scripting: none) {
+  .auth-btn-outline .auth-linkbtn__timer {
+    display: none;
+  }
+}

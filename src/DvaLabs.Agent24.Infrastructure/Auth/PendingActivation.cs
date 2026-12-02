@@ -12,6 +12,9 @@ namespace DvaLabs.Agent24.Infrastructure.Auth;
 /// journaux du proxy). Le cookie ne porte que l'identifiant de l'utilisateur, chiffré et signé par Data Protection, avec sa
 /// propre date d'expiration (30 minutes) : une valeur falsifiée, expirée ou issue d'un autre usage est ignorée.
 /// Le cookie n'est lisible que par /activate (Path) et inaccessible au JavaScript (HttpOnly).
+/// Second usage, « réinitialisation » (A4.2a) : un cookie distinct (nom, Path et finalité Data Protection propres) porte l'adresse
+/// saisie sur /forgot-password et l'instant de la dernière demande, pour l'écran « E-mail envoyé » et son décompte de renvoi.
+/// Les deux usages ne se mélangent jamais : une valeur de l'un ne se déchiffre pas comme l'autre.
 /// </summary>
 public sealed class PendingActivation(
     IDataProtectionProvider dataProtection,
@@ -33,6 +36,23 @@ public sealed class PendingActivation(
     private const int MaxCookieLength = 512;
 
     private readonly IDataProtector _protector = dataProtection.CreateProtector(Purpose);
+
+    // --- Usage « réinitialisation du mot de passe » (A4.2a) ---
+
+    public const string ResetCookieName = "agent24.reset";
+
+    /// <summary>Couvre /forgot-password et /forgot-password/sent (correspondance par segment), pas le reste du site.</summary>
+    public const string ResetCookiePath = "/forgot-password";
+
+    public const string ResetPurpose = "DvaLabs.Agent24.PendingPasswordReset.v1";
+
+    /// <summary>Longueur maximale d'une adresse e-mail (RFC 5321), alignée sur le contrôle du service de réinitialisation.</summary>
+    public const int ResetEmailMaxLength = 254;
+
+    // Une adresse de 254 caractères donne un cookie protégé d'environ 600 caractères : marge large, sans déchiffrer l'absurde.
+    private const int MaxResetCookieLength = 1024;
+
+    private readonly IDataProtector _resetProtector = dataProtection.CreateProtector(ResetPurpose);
 
     /// <summary>Mémorise l'utilisateur à activer. À appeler avant le début de la réponse (cookie = en-tête).</summary>
     public void Start(Guid userId)
@@ -76,6 +96,71 @@ public sealed class PendingActivation(
         return clock.GetUtcNow().ToUnixTimeSeconds() < expiresAt ? userId : null;
     }
 
+    /// <summary>
+    /// Mémorise la demande de réinitialisation : adresse normalisée (celle qui a été soumise au service) et instant de la
+    /// dernière demande, d'où se déduit la fin du délai de renvoi. Même durée de vie que l'activation (30 minutes, le temps de
+    /// validité du lien). À appeler avant le début de la réponse (cookie = en-tête).
+    /// </summary>
+    public void StartReset(string email, DateTimeOffset requestedAt)
+    {
+        if (string.IsNullOrWhiteSpace(email) || email.Length > ResetEmailMaxLength)
+            throw new ArgumentException("L'adresse du parcours de réinitialisation est vide ou trop longue.", nameof(email));
+
+        var http = httpContextAccessor.HttpContext
+            ?? throw new InvalidOperationException("Aucun contexte HTTP : le parcours de réinitialisation ne peut pas être mémorisé.");
+
+        // L'adresse est en dernier : elle peut contenir « | » (valide dans une partie locale), pas les deux nombres.
+        var expiresAt = clock.GetUtcNow().Add(Lifetime).ToUnixTimeSeconds();
+        var payload = string.Create(CultureInfo.InvariantCulture, $"{requestedAt.ToUnixTimeMilliseconds()}|{expiresAt}|{email}");
+        http.Response.Cookies.Append(ResetCookieName, _resetProtector.Protect(payload), BuildOptions(http, Lifetime, ResetCookiePath));
+    }
+
+    /// <summary>La demande de réinitialisation en cours, ou null (pas de cookie, expiré, altéré, d'un autre usage).</summary>
+    public PendingReset? CurrentReset()
+    {
+        var http = httpContextAccessor.HttpContext;
+        if (http is null
+            || !http.Request.Cookies.TryGetValue(ResetCookieName, out var raw)
+            || string.IsNullOrEmpty(raw)
+            || raw.Length > MaxResetCookieLength)
+            return null;
+
+        string payload;
+        try
+        {
+            payload = _resetProtector.Unprotect(raw);
+        }
+        catch (CryptographicException)
+        {
+            return null;
+        }
+
+        var parts = payload.Split('|', 3);
+        if (parts.Length != 3
+            || !long.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out var requestedMs)
+            || !long.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out var expiresAt)
+            || string.IsNullOrWhiteSpace(parts[2])
+            || parts[2].Length > ResetEmailMaxLength
+            || clock.GetUtcNow().ToUnixTimeSeconds() >= expiresAt)
+            return null;
+
+        try
+        {
+            return new PendingReset(parts[2], DateTimeOffset.FromUnixTimeMilliseconds(requestedMs));
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            return null; // instant hors plage : charge utile inattendue, même traitement qu'une absence de cookie
+        }
+    }
+
+    /// <summary>Termine le parcours de réinitialisation (cookie expiré immédiatement, sur le même Path).</summary>
+    public void ClearReset()
+    {
+        var http = httpContextAccessor.HttpContext;
+        http?.Response.Cookies.Delete(ResetCookieName, BuildOptions(http, maxAge: null, ResetCookiePath));
+    }
+
     /// <summary>Termine le parcours (compte activé, ou « Modifier l'e-mail » qui repart de l'inscription).</summary>
     public void Clear()
     {
@@ -83,15 +168,18 @@ public sealed class PendingActivation(
         http?.Response.Cookies.Delete(CookieName, BuildOptions(http, maxAge: null));
     }
 
-    private CookieOptions BuildOptions(HttpContext http, TimeSpan? maxAge) => new()
+    private CookieOptions BuildOptions(HttpContext http, TimeSpan? maxAge, string path = CookiePath) => new()
     {
         HttpOnly = true,
         // Lax : le cookie suit la redirection qui suit le POST ; Strict n'apporterait rien (aucun lien externe n'y mène).
         SameSite = SameSiteMode.Lax,
-        Path = CookiePath,
+        Path = path,
         // Comme le cookie de connexion : en Development le HTTP local et Codespaces restent utilisables, ailleurs toujours Secure.
         Secure = !environment.IsDevelopment() || http.Request.IsHttps,
         IsEssential = true,
         MaxAge = maxAge,
     };
 }
+
+/// <summary>Demande de réinitialisation en cours : adresse normalisée saisie et instant de la dernière demande.</summary>
+public sealed record PendingReset(string Email, DateTimeOffset RequestedAt);

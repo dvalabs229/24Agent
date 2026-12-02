@@ -25,7 +25,10 @@
                Type="email" Autocomplete="username" Placeholder="@AuthMessages.EmailPlaceholder" Required="true"
                spellcheck="false" autocapitalize="none" />
 
-    <PasswordField @bind-Value="Input.Password" Label="@AuthMessages.PasswordLabel" Required="true" />
+    @* Lien à droite du libellé : la page de demande de lien (A4.2a) ne nécessite aucune saisie préalable. *@
+    <PasswordField @bind-Value="Input.Password" Label="@AuthMessages.PasswordLabel" Required="true">
+        <LabelAside><a href="/forgot-password">@AuthMessages.ForgotPasswordLink</a></LabelAside>
+    </PasswordField>
 
     <PrimaryButton BusyLabel="@AuthMessages.LoginBusy">@AuthMessages.LoginSubmit</PrimaryButton>
 </EditForm>

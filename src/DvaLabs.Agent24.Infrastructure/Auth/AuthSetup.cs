@@ -125,6 +125,8 @@ public static class AuthSetup
         services.AddScoped<PendingActivation>();
         // Écran /activate (A3.4) : relie ce cookie aux services d'activation et ouvre la session après un code exact.
         services.AddScoped<ActivationJourney>();
+        // Écrans /forgot-password et /forgot-password/sent (A4.2a) : même cookie protégé (usage « réinitialisation »).
+        services.AddScoped<PasswordResetJourney>();
         return services;
     }
 

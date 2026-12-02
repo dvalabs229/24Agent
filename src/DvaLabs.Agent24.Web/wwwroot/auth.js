@@ -5,7 +5,7 @@
  *   - l'état « en cours » du bouton d'envoi ([data-auth-submit]) et le blocage du double envoi.
  *   - la jauge de force du mot de passe pendant la saisie ([data-auth-strength], composant StrengthMeter).
  *   - le code d'activation à 6 chiffres : saisie guidée, collage, case en cours ([data-otp-input], composant OtpInput) ;
- *   - le décompte du renvoi du code ([data-retry-at], écran /activate).
+ *   - le décompte du renvoi du code ou de l'e-mail ([data-retry-at], écrans /activate et /forgot-password/sent).
  * Délégation d'événements sur document : reste valable après une navigation améliorée de Blazor,
  * qui remplace le contenu de la page sans recharger ce script. Aucun texte ici : les libellés
  * viennent des attributs data-* posés par les composants (AuthMessages).

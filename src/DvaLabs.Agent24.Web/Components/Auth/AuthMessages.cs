@@ -137,6 +137,37 @@ public static class AuthMessages
     public static string ChangeEmailRateLimited(TimeSpan wait) =>
         $"Trop de demandes. Réessayez dans {ActivationCountdown.Describe(wait)}.";
 
+    // --- Mot de passe oublié (A4.2a) : demande du lien, puis « E-mail envoyé » ---
+    // Aucun texte ne dit si un compte existe : la réponse est la même pour toute adresse (ADR-015).
+    public const string ForgotPasswordLink = "Mot de passe oublié\u00A0?";
+    public const string ForgotPageTitle = "Mot de passe oublié - 24Agent";
+    public const string ForgotTitle = "Mot de passe oublié\u00A0?";
+    public const string ForgotIntro = "Saisissez l'adresse e-mail associée à votre compte. Nous vous enverrons un lien de réinitialisation.";
+    public const string ForgotSubmit = "Envoyer le lien";
+    public const string ForgotBusy = "Envoi en cours…";
+    public const string BackToLogin = "Retour à la connexion";
+
+    public static string ForgotRateLimited(TimeSpan wait) =>
+        $"Trop de demandes. Réessayez dans {ActivationCountdown.Describe(wait)}.";
+
+    public const string SentPageTitle = "E-mail envoyé - 24Agent";
+    public const string SentTitle = "E-mail envoyé";
+
+    // Phrase coupée autour de l'adresse (affichée en gras) ; la durée vient de la règle, pas d'un « 30 » recopié.
+    public const string SentIntroBefore = "Si un compte est associé à ";
+    public static readonly string SentIntroAfter = $", vous recevrez un e-mail de réinitialisation. Le lien est valable {PasswordResetPolicy.ValidityMinutes} minutes.";
+
+    public const string ResendEmail = "Renvoyer l'e-mail";
+
+    public static string ResetResendSent(string email) =>
+        $"Si un compte est associé à {email}, un nouvel e-mail vient d'être envoyé.";
+
+    public static string ResetResendTooSoon(TimeSpan wait) =>
+        $"Une demande vient d'être prise en compte. Vous pourrez renvoyer l'e-mail dans {ActivationCountdown.Describe(wait)}.";
+
+    public static string ResetResendRateLimited(TimeSpan wait) =>
+        $"Trop de demandes. Réessayez dans {ActivationCountdown.Describe(wait)}.";
+
     // --- Pages légales provisoires (structure définitive, contenu à compléter) ---
     public const string LegalBackToRegister = "Retour à la création du compte";
     public const string LegalVersionLabel = "Version";
