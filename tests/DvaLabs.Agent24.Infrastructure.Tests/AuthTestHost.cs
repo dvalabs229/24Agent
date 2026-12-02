@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using System.Text.RegularExpressions;
 using DvaLabs.Agent24.Application.Abstractions;
 using DvaLabs.Agent24.Domain.Entities;
@@ -7,6 +8,7 @@ using DvaLabs.Agent24.Infrastructure.Options;
 using DvaLabs.Agent24.Infrastructure.Persistence;
 using DvaLabs.Agent24.Infrastructure.Tenancy;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
@@ -24,6 +26,8 @@ internal sealed class AuthTestHost : IDisposable
 {
     public const string Pepper = "test-pepper-0123456789-abcdefghijklmnopqrstuvwxyz";
     public const string StrongPassword = "Str0ng!Passw0rd";
+    /// <summary>Adresse publique de test : racine des liens de réinitialisation (Auth:PublicBaseUrl).</summary>
+    public const string PublicBaseUrl = "https://app.example.com";
     public static readonly DateTimeOffset T0 = new(2026, 11, 30, 10, 0, 0, TimeSpan.Zero);
 
     public AuthTestHost(Action<AuthLimitsOptions>? limits = null, int retentionDays = 7, Action<IServiceCollection>? configure = null)
@@ -42,6 +46,7 @@ internal sealed class AuthTestHost : IDisposable
         {
             o.CodePepper = Pepper;
             o.UnactivatedAccountRetentionDays = retentionDays;
+            o.PublicBaseUrl = PublicBaseUrl;
         });
         services.AddOptions<EmailOptions>();
         services.AddSingleton<IAuthAttemptLimiter>(new AuthAttemptLimiter(MsOptions.Create(limitOptions), Clock));
@@ -146,6 +151,75 @@ internal sealed class AuthTestHost : IDisposable
         await using var db = Db.CreateContext(null);
         return await db.AuthCodes.AsNoTracking().SingleAsync(c => c.UserId == user.Id);
     }
+
+    // ───────────── Réinitialisation du mot de passe (A4.1) ─────────────
+
+    public Task<PasswordResetRequestResult> RequestResetAsync(string email, string? ip = null) =>
+        RunAsync(sp => sp.GetRequiredService<IPasswordResetService>().RequestAsync(email, ip));
+
+    public Task<bool> ValidateResetTokenAsync(Guid userId, string token) =>
+        RunAsync(sp => sp.GetRequiredService<IPasswordResetService>().ValidateTokenAsync(userId, token));
+
+    public Task<PasswordResetResult> ResetPasswordAsync(Guid userId, string token, string newPassword) =>
+        RunAsync(sp => sp.GetRequiredService<IPasswordResetService>().ResetAsync(userId, token, newPassword));
+
+    /// <summary>Le dernier e-mail mis en file pour ce destinataire dont l'objet contient ce fragment.</summary>
+    public async Task<OutboundEmail> LatestMailAsync(string recipient, string subjectFragment)
+    {
+        await using var db = Db.CreateContext(null);
+        var mails = await db.OutboundEmails.AsNoTracking().Where(e => e.Recipient == recipient).ToListAsync();
+        var match = mails.Where(e => e.Subject.Contains(subjectFragment, StringComparison.Ordinal)).OrderBy(e => e.CreatedAt).LastOrDefault();
+        Assert.NotNull(match);
+        return match;
+    }
+
+    public Task<OutboundEmail> LatestResetMailAsync(string recipient) => LatestMailAsync(recipient, "Réinitialisez");
+
+    public Task<int> ResetEmailCountAsync(string recipient) => CountBySubjectAsync(recipient, "Réinitialisez");
+
+    public Task<int> PasswordChangedEmailCountAsync(string recipient) => CountBySubjectAsync(recipient, "a été modifié");
+
+    private async Task<int> CountBySubjectAsync(string recipient, string subjectFragment)
+    {
+        await using var db = Db.CreateContext(null);
+        var mails = await db.OutboundEmails.AsNoTracking().Where(e => e.Recipient == recipient).ToListAsync();
+        return mails.Count(e => e.Subject.Contains(subjectFragment, StringComparison.Ordinal));
+    }
+
+    /// <summary>Identifiant du compte et jeton lus dans le lien du dernier e-mail de réinitialisation (le jeton est décodé comme le ferait la page).</summary>
+    public async Task<(Guid UserId, string Token)> LatestResetLinkAsync(string recipient)
+    {
+        var mail = await LatestResetMailAsync(recipient);
+        var match = Regex.Match(mail.TextBody!, @"/reset-password\?uid=([0-9a-f]{32})&token=(\S+)");
+        Assert.True(match.Success, "Aucun lien de réinitialisation dans le dernier e-mail.");
+        return (Guid.ParseExact(match.Groups[1].Value, "N"), Uri.UnescapeDataString(match.Groups[2].Value));
+    }
+
+    public async Task<int> ThrottleCountAsync()
+    {
+        await using var db = Db.CreateContext(null);
+        return await db.PasswordResetThrottles.CountAsync();
+    }
+
+    public async Task<List<PasswordResetThrottle>> ThrottleRowsAsync()
+    {
+        await using var db = Db.CreateContext(null);
+        return await db.PasswordResetThrottles.AsNoTracking().ToListAsync();
+    }
+
+    /// <summary>Le principal que porterait le cookie d'une session ouverte maintenant (avec le SecurityStamp du moment).</summary>
+    public Task<ClaimsPrincipal> OpenSessionPrincipalAsync(string email) =>
+        RunAsync(async sp =>
+        {
+            var users = sp.GetRequiredService<UserManager<ApplicationUser>>();
+            var user = await users.FindByEmailAsync(email);
+            Assert.NotNull(user);
+            return await sp.GetRequiredService<SignInManager<ApplicationUser>>().CreateUserPrincipalAsync(user);
+        });
+
+    /// <summary>Ce que le contrôle périodique du cookie conclurait : la session est-elle encore acceptée ?</summary>
+    public Task<bool> SessionIsValidAsync(ClaimsPrincipal principal) =>
+        RunAsync(async sp => await sp.GetRequiredService<SignInManager<ApplicationUser>>().ValidateSecurityStampAsync(principal) is not null);
 
     /// <summary>Un code à 6 chiffres qui n'est pas celui-ci.</summary>
     public static string WrongCodeFor(string code) => code == "000000" ? "000001" : "000000";

@@ -507,6 +507,21 @@ namespace DvaLabs.Agent24.Infrastructure.Persistence.Migrations
                     b.ToTable("OutboundEmails");
                 });
 
+            modelBuilder.Entity("DvaLabs.Agent24.Domain.Entities.PasswordResetThrottle", b =>
+                {
+                    b.Property<string>("AddressHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset>("LastRequestedAt")
+                        .IsConcurrencyToken()
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("AddressHash");
+
+                    b.ToTable("PasswordResetThrottles");
+                });
+
             modelBuilder.Entity("DvaLabs.Agent24.Domain.Entities.Tenant", b =>
                 {
                     b.Property<Guid>("Id")

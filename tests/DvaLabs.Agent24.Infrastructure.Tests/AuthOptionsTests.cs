@@ -20,6 +20,7 @@ public class AuthOptionsTests
         new AuthOptionsValidator(new FakeEnvironment(environment)).Validate(null, options);
 
     private static readonly string GoodPepper = new('p', AuthOptions.CodePepperMinLength);
+    private const string GoodUrl = "https://app.example.com";
 
     [Fact]
     public void Defaults_keep_unactivated_accounts_for_seven_days()
@@ -50,7 +51,7 @@ public class AuthOptionsTests
     [Fact]
     public void Outside_development_a_pepper_of_32_characters_passes()
     {
-        Assert.True(Validate("Production", new AuthOptions { CodePepper = GoodPepper }).Succeeded);
+        Assert.True(Validate("Production", new AuthOptions { CodePepper = GoodPepper, PublicBaseUrl = GoodUrl }).Succeeded);
     }
 
     [Fact]
@@ -77,7 +78,7 @@ public class AuthOptionsTests
     [InlineData(365)]
     public void A_retention_in_range_passes(int days)
     {
-        Assert.True(Validate("Production", new AuthOptions { CodePepper = GoodPepper, UnactivatedAccountRetentionDays = days }).Succeeded);
+        Assert.True(Validate("Production", new AuthOptions { CodePepper = GoodPepper, PublicBaseUrl = GoodUrl, UnactivatedAccountRetentionDays = days }).Succeeded);
     }
 
     [Fact]
@@ -101,9 +102,81 @@ public class AuthOptionsTests
         var services = new ServiceCollection();
         services.AddSingleton<IHostEnvironment>(new FakeEnvironment("Production"));
         services.AddSingleton<IValidateOptions<AuthOptions>, AuthOptionsValidator>();
-        services.AddOptions<AuthOptions>().Configure(o => o.CodePepper = GoodPepper);
+        services.AddOptions<AuthOptions>().Configure(o =>
+        {
+            o.CodePepper = GoodPepper;
+            o.PublicBaseUrl = GoodUrl;
+        });
         using var provider = services.BuildServiceProvider();
 
         Assert.Equal(GoodPepper, provider.GetRequiredService<IOptions<AuthOptions>>().Value.CodePepper);
+    }
+
+    // --- Adresse publique (A4.1) : racine des liens de réinitialisation ---
+
+    [Theory]
+    [InlineData("Production")]
+    [InlineData("Staging")]
+    public void Outside_development_a_missing_public_url_is_an_error(string environment)
+    {
+        var result = Validate(environment, new AuthOptions { CodePepper = GoodPepper });
+
+        Assert.True(result.Failed);
+        Assert.Contains("Auth:PublicBaseUrl", result.FailureMessage);
+    }
+
+    [Theory]
+    [InlineData("http://app.example.com")]
+    [InlineData("app.example.com")]
+    [InlineData("/reset")]
+    [InlineData("ftp://app.example.com")]
+    [InlineData("https://user:secret@app.example.com")]
+    [InlineData("https://app.example.com/?a=1")]
+    [InlineData("https://app.example.com/#ancre")]
+    [InlineData("https://app .example.com")]
+    public void Outside_development_the_public_url_must_be_a_plain_https_address(string url)
+    {
+        var result = Validate("Production", new AuthOptions { CodePepper = GoodPepper, PublicBaseUrl = url });
+
+        Assert.True(result.Failed);
+        Assert.Contains("Auth:PublicBaseUrl", result.FailureMessage);
+        Assert.DoesNotContain("secret", result.FailureMessage); // la valeur n'est jamais recopiée
+    }
+
+    [Theory]
+    [InlineData("https://app.example.com")]
+    [InlineData("https://app.example.com/")]
+    [InlineData("https://app.example.com/console")]
+    [InlineData("  https://app.example.com  ")]
+    public void Outside_development_a_clean_https_address_passes(string url)
+    {
+        Assert.True(Validate("Production", new AuthOptions { CodePepper = GoodPepper, PublicBaseUrl = url }).Succeeded);
+    }
+
+    [Theory]
+    [InlineData("http://localhost:5080")]
+    [InlineData("https://localhost:5080")]
+    [InlineData("")]
+    public void In_development_http_or_no_public_url_is_accepted(string url)
+    {
+        Assert.True(Validate("Development", new AuthOptions { PublicBaseUrl = url }).Succeeded);
+    }
+
+    [Theory]
+    [InlineData("localhost:5080")]
+    [InlineData("ftp://localhost")]
+    [InlineData("http://localhost/?a=1")]
+    public void In_development_a_present_public_url_must_still_be_valid(string url)
+    {
+        var result = Validate("Development", new AuthOptions { PublicBaseUrl = url });
+
+        Assert.True(result.Failed);
+        Assert.Contains("Auth:PublicBaseUrl", result.FailureMessage);
+    }
+
+    [Fact]
+    public void The_public_url_defaults_to_empty()
+    {
+        Assert.Equal(string.Empty, new AuthOptions().PublicBaseUrl);
     }
 }

@@ -57,6 +57,17 @@ public sealed class CodeHasher
         return Convert.ToHexStringLower(HMACSHA256.HashData(_key, data));
     }
 
+    /// <summary>
+    /// HMAC-SHA256 (hexadécimal minuscule, 64 caractères) d'une adresse e-mail déjà normalisée : sert à suivre le délai de
+    /// réinitialisation par adresse sans conserver l'adresse. Le secret empêche de retrouver les adresses en essayant
+    /// des candidats si la base fuyait. Le préfixe distingue ce haché de ceux des codes (même clé, entrées différentes).
+    /// </summary>
+    public string HashAddress(string normalizedAddress)
+    {
+        var data = Encoding.UTF8.GetBytes($"address:{normalizedAddress}");
+        return Convert.ToHexStringLower(HMACSHA256.HashData(_key, data));
+    }
+
     /// <summary>Compare à temps constant (le temps de réponse ne révèle pas combien de caractères coïncident).</summary>
     public bool Verify(AuthCodePurpose purpose, Guid userId, string code, string storedHash)
     {

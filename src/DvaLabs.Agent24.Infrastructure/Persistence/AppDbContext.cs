@@ -37,6 +37,8 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRo
     public DbSet<OutboundEmail> OutboundEmails => Set<OutboundEmail>();
     /// <summary>Codes d'activation (hachés) : non tenant (utilisés avant toute connexion), donc sans filtre de requête.</summary>
     public DbSet<AuthCode> AuthCodes => Set<AuthCode>();
+    /// <summary>Délai de renvoi des demandes de réinitialisation, par adresse hachée : non tenant (avant toute connexion), sans filtre de requête.</summary>
+    public DbSet<PasswordResetThrottle> PasswordResetThrottles => Set<PasswordResetThrottle>();
     /// <summary>
     /// Clés Data Protection (cookie de connexion, jetons, antiforgery) : en base pour survivre aux redémarrages et
     /// à un déploiement multi-instances. Non tenant (utilisées avant toute connexion), donc sans filtre de requête.
@@ -124,6 +126,15 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRo
             e.HasIndex(x => new { x.UserId, x.Purpose }).IsUnique();
             // Supprimer un utilisateur supprime ses codes (purge des comptes non activés).
             e.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<PasswordResetThrottle>(e =>
+        {
+            // Clé = HMAC de l'adresse normalisée : une seule ligne par adresse, jamais par compte.
+            e.HasKey(x => x.AddressHash);
+            e.Property(x => x.AddressHash).HasMaxLength(PasswordResetThrottle.AddressHashLength);
+            // Jeton de concurrence : de deux demandes simultanées pour la même adresse, une seule prend le créneau.
+            e.Property(x => x.LastRequestedAt).IsConcurrencyToken();
         });
 
         builder.Entity<CatalogItem>(e =>

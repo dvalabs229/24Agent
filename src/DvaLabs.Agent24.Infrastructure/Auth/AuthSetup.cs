@@ -18,6 +18,15 @@ public static class AuthSetup
     /// </summary>
     public const string DataProtectionApplicationName = "DvaLabs.Agent24";
 
+    /// <summary>Nom du fournisseur de jeton de réinitialisation du mot de passe (ADR-015) : durée et protecteur propres.</summary>
+    public const string PasswordResetTokenProviderName = "PasswordReset";
+
+    /// <summary>
+    /// Intervalle de contrôle du SecurityStamp par le cookie de connexion. Le défaut d'Identity (30 minutes) laisserait une session
+    /// volée ouverte une demi-heure après un changement de mot de passe : 1 minute au plus (coût : une lecture par minute et par session active).
+    /// </summary>
+    public static readonly TimeSpan SecurityStampValidationInterval = TimeSpan.FromMinutes(1);
+
     public static void ConfigureIdentity(IdentityOptions options)
     {
         options.User.RequireUniqueEmail = true;
@@ -31,6 +40,10 @@ public static class AuthSetup
         options.Password.RequireUppercase = false;
         options.Password.RequireLowercase = false;
 
+        // La réinitialisation passe par son propre fournisseur (30 minutes, voir PasswordResetTokenProvider). Aucun fournisseur
+        // par défaut n'est enregistré : les autres jetons Identity (confirmation d'e-mail, etc.) ne sont pas utilisés.
+        options.Tokens.PasswordResetTokenProvider = PasswordResetTokenProviderName;
+
         options.Lockout.MaxFailedAccessAttempts = 5;
         options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(10);
 
@@ -40,18 +53,30 @@ public static class AuthSetup
     }
 
     /// <summary>
-    /// Identity sans cookie : options, rôles, stores EF, messages français et validateurs de mot de passe. Partagé par
-    /// l'application et les tests, pour qu'ils exercent exactement la même configuration.
+    /// Identity sans cookie : options, rôles, stores EF, messages français, validateurs de mot de passe et fournisseur de jeton
+    /// de réinitialisation. Partagé par l'application et les tests, pour qu'ils exercent exactement la même configuration.
     /// </summary>
     public static IdentityBuilder AddAgent24IdentityCore(this IServiceCollection services)
     {
+        // Le UserManager instancie ses fournisseurs de jeton dès sa construction : Data Protection doit être connu, même d'un
+        // hôte qui ne configure pas la persistance des clés (idempotent : AddAgent24DataProtection y ajoute la base).
+        services.AddDataProtection();
+
+        // Durée de vie (30 minutes) et protecteur propres au jeton de réinitialisation, sans toucher à DataProtectionTokenProviderOptions.
+        services.Configure<PasswordResetTokenProviderOptions>(o =>
+        {
+            o.Name = PasswordResetTokenProviderName;
+            o.TokenLifespan = PasswordResetPolicy.Validity;
+        });
+
         return services.AddIdentityCore<ApplicationUser>(ConfigureIdentity)
             // Avant les stores : sans type de rôle connu, EF enregistre un store d'utilisateurs sans prise en charge des rôles.
             .AddRoles<IdentityRole<Guid>>()
             .AddEntityFrameworkStores<AppDbContext>()
             .AddErrorDescriber<FrenchIdentityErrorDescriber>()
             .AddPasswordValidator<LetterPasswordValidator>()
-            .AddPasswordValidator<PasswordPolicyValidator>();
+            .AddPasswordValidator<PasswordPolicyValidator>()
+            .AddTokenProvider<PasswordResetTokenProvider<ApplicationUser>>(PasswordResetTokenProviderName);
     }
 
     public static IServiceCollection AddAgent24Auth(this IServiceCollection services)
@@ -64,6 +89,10 @@ public static class AuthSetup
             .AddIdentityCookies();
 
         services.AddAgent24DataProtection();
+
+        // Un changement de mot de passe renouvelle le SecurityStamp ; le cookie (AddIdentityCookies) le contrôle à chaque
+        // intervalle et rejette alors la session : les sessions existantes tombent en 1 minute au plus.
+        services.Configure<SecurityStampValidatorOptions>(o => o.ValidationInterval = SecurityStampValidationInterval);
 
         services.AddAgent24IdentityCore()
             .AddSignInManager()
@@ -78,7 +107,7 @@ public static class AuthSetup
     }
 
     /// <summary>
-    /// Services d'inscription, d'activation par code et de connexion (A3.2), partagés par l'application et les tests.
+    /// Services d'inscription, d'activation par code, de connexion (A3.2) et de réinitialisation du mot de passe (A4.1), partagés par l'application et les tests.
     /// Suppose enregistrés : AppDbContext, TimeProvider, IAuthAttemptLimiter, IEmailTemplates, IEmailOutbox, AuthOptions
     /// et Identity (AddAgent24Auth ; LoginService exige SignInManager).
     /// </summary>
@@ -90,6 +119,7 @@ public static class AuthSetup
         services.AddScoped<IRegistrationService, RegistrationService>();
         services.AddScoped<IAccountActivationService, AccountActivationService>();
         services.AddScoped<ILoginService, LoginService>();
+        services.AddScoped<IPasswordResetService, PasswordResetService>();
         // Parcours d'activation en cours (cookie protégé de 30 min, A3.3) ; l'accès au contexte HTTP est ambiant.
         services.AddHttpContextAccessor();
         services.AddScoped<PendingActivation>();

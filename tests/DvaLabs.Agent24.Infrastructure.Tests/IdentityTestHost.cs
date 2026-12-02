@@ -2,6 +2,7 @@ using DvaLabs.Agent24.Application.Abstractions;
 using DvaLabs.Agent24.Infrastructure.Auth;
 using DvaLabs.Agent24.Infrastructure.Persistence;
 using DvaLabs.Agent24.Infrastructure.Tenancy;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -17,6 +18,8 @@ internal sealed class IdentityTestHost : IDisposable
     {
         var services = new ServiceCollection();
         services.AddLogging();
+        // Les fournisseurs de jeton d'Identity (réinitialisation) exigent Data Protection ; clés éphémères : aucun fichier écrit par les tests.
+        services.AddDataProtection().UseEphemeralDataProtectionProvider();
         services.AddScoped<TenantContext>();
         services.AddScoped<ITenantContext>(sp => sp.GetRequiredService<TenantContext>());
         services.AddDbContext<AppDbContext>(o => o.UseSqlite(Db.Connection));
