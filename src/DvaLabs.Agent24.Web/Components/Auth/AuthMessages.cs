@@ -1,3 +1,4 @@
+using DvaLabs.Agent24.Application.Abstractions;
 using DvaLabs.Agent24.Application.Auth;
 using DvaLabs.Agent24.Infrastructure.Auth;
 
@@ -31,11 +32,10 @@ public static class AuthMessages
     public const string NoAccountYet = "Pas encore de compte ?";
     public const string CreateAccount = "Créer un compte";
     public const string EmailPlaceholder = "vous@entreprise.com";
-    public const string PasswordShow = "Afficher le mot de passe";
-    public const string PasswordHide = "Masquer le mot de passe";
+    public const string PasswordToggle = "Afficher le mot de passe";
     public const string LoginBusy = "Connexion en cours…";
 
-    public const string EmailRequired = "L'adresse e-mail est obligatoire.";
+    public const string EmailRequired = "L’adresse e-mail est obligatoire.";
     public const string EmailInvalid = "Adresse e-mail invalide.";
     public const string PasswordRequired = "Le mot de passe est obligatoire.";
     public const string LoginInvalidCredentials = "E-mail ou mot de passe incorrect.";
@@ -46,32 +46,35 @@ public static class AuthMessages
     public const string RegisterPageTitle = "Créer un compte - 24Agent";
     public const string FullNameLabel = "Nom complet";
     public const string FullNamePlaceholder = "Fatou Adjovi";
-    public const string CompanyNameLabel = "Nom de l'entreprise";
+    public const string CompanyNameLabel = "Nom de l’entreprise";
     public const string CompanyNamePlaceholder = "Boutique Adjovi";
     public const string RegisterSubmit = "Créer le compte";
     public const string RegisterBusy = "Création en cours…";
     public const string AlreadyHaveAccount = "Déjà un compte ?";
     public const string SignIn = "Se connecter";
 
+    /// <summary>Même texte que celui du service (RegistrationResult.Errors) : une seule rédaction.</summary>
+    public const string EmailAlreadyUsed = RegistrationResult.EmailAlreadyUsedMessage;
+
     public const string FullNameRequired = "Le nom complet est obligatoire.";
-    public const string CompanyNameRequired = "Le nom de l'entreprise est obligatoire.";
+    public const string CompanyNameRequired = "Le nom de l’entreprise est obligatoire.";
 
     // Les bornes viennent du modèle (colonnes en base) : static readonly, pas const, pour les y lire sans les recopier.
     public static readonly string FullNameInvalid = $"Le nom complet est invalide ({ApplicationUser.FullNameMaxLength} caractères maximum).";
-    public static readonly string CompanyNameInvalid = $"Le nom de l'entreprise est invalide ({RegistrationService.CompanyNameMaxLength} caractères maximum).";
+    public static readonly string CompanyNameInvalid = $"Le nom de l’entreprise est invalide ({RegistrationService.CompanyNameMaxLength} caractères maximum).";
 
-    public const string TermsRequired = "Vous devez accepter les conditions d'utilisation et la politique de confidentialité pour créer un compte.";
+    public const string TermsRequired = "Vous devez accepter les conditions d’utilisation et la politique de confidentialité pour créer un compte.";
     public const string RegisterRateLimited = "Trop de tentatives. Réessayez dans quelques minutes.";
 
     // Case à cocher : le texte est découpé autour des deux liens (/terms et /privacy).
-    public const string AcceptTermsBefore = "J'accepte les ";
-    public const string TermsLinkText = "conditions d'utilisation";
+    public const string AcceptTermsBefore = "J’accepte les ";
+    public const string TermsLinkText = "conditions d’utilisation";
     public const string AcceptTermsBetween = " et la ";
     public const string PrivacyLinkText = "politique de confidentialité";
     public const string AcceptTermsAfter = ".";
 
     /// <summary>Lecteurs d'écran : les liens des CGU s'ouvrent à part pour ne pas faire perdre la saisie.</summary>
-    public const string OpensInNewTab = "(s'ouvre dans un nouvel onglet)";
+    public const string OpensInNewTab = "(s’ouvre dans un nouvel onglet)";
 
     /// <summary>
     /// Version des CGU enregistrée avec le consentement (TermsVersion, 32 caractères maximum, sans espace).
@@ -87,11 +90,11 @@ public static class AuthMessages
     public const string ActivateIntroBefore = "Nous avons envoyé à ";
     public static readonly string ActivateIntroAfter = $" un code à {ActivationCodePolicy.CodeLength} chiffres. Saisissez-le pour activer votre compte.";
 
-    public static readonly string CodeLabel = $"Code d'activation à {ActivationCodePolicy.CodeLength} chiffres";
+    public static readonly string CodeLabel = $"Code d’activation à {ActivationCodePolicy.CodeLength} chiffres";
     public const string ActivateSubmit = "Activer";
     public const string ActivateBusy = "Activation en cours…";
     public const string ResendCode = "Renvoyer le code";
-    public const string ChangeEmail = "Modifier l'e-mail";
+    public const string ChangeEmail = "Modifier l’e-mail";
     public const string BackToRegister = "Retour à la création du compte";
 
     // « Renvoyer le code » entre guillemets, espaces insécables : le nom du bouton ne se coupe pas en fin de ligne.
@@ -99,7 +102,7 @@ public static class AuthMessages
 
     public static readonly string CodeMalformed = $"Saisissez les {ActivationCodePolicy.CodeLength} chiffres du code reçu par e-mail.";
     public const string CodeExpired = "Ce code a expiré. Demandez-en un nouveau avec " + ResendCodeQuoted + ".";
-    public const string CodeBlocked = "Trop d'essais incorrects : ce code n'est plus valable. Demandez-en un nouveau avec " + ResendCodeQuoted + ".";
+    public const string CodeBlocked = "Trop d’essais incorrects : ce code n’est plus valable. Demandez-en un nouveau avec " + ResendCodeQuoted + ".";
 
     /// <summary>Code faux : dit combien d'essais restent (le service bloque le code au cinquième échec).</summary>
     public static string CodeWrong(int? attemptsRemaining) => attemptsRemaining switch
@@ -113,26 +116,26 @@ public static class AuthMessages
         $"Trop de tentatives. Réessayez dans {ActivationCountdown.Describe(wait)}.";
 
     public static string ResendSent(string email) =>
-        $"Un nouveau code a été envoyé à {email}. Le précédent n'est plus valable.";
+        $"Un nouveau code a été envoyé à {email}. Le précédent n’est plus valable.";
 
     public static string ResendTooSoon(TimeSpan wait) =>
-        $"Un code vient d'être envoyé. Vous pourrez en demander un nouveau dans {ActivationCountdown.Describe(wait)}.";
+        $"Un code vient d’être envoyé. Vous pourrez en demander un nouveau dans {ActivationCountdown.Describe(wait)}.";
 
     public static string ResendRateLimited(TimeSpan wait) =>
         $"Trop de demandes de code. Réessayez dans {ActivationCountdown.Describe(wait)}.";
 
     // « Modifier l'e-mail » : écran à part (aucune maquette : même gabarit que l'activation).
-    public const string ChangeEmailPageTitle = "Modifier l'adresse e-mail - 24Agent";
-    public const string ChangeEmailTitle = "Modifier l'adresse e-mail";
+    public const string ChangeEmailPageTitle = "Modifier l’adresse e-mail - 24Agent";
+    public const string ChangeEmailTitle = "Modifier l’adresse e-mail";
     public const string ChangeEmailIntro = "Saisissez la bonne adresse : nous y enverrons un nouveau code. Le code précédent ne sera plus valable.";
     public const string NewEmailLabel = "Nouvelle adresse e-mail";
     public const string ChangeEmailSubmit = "Envoyer un nouveau code";
     public const string ChangeEmailBusy = "Envoi en cours…";
-    public const string BackToActivation = "Retour à l'activation";
+    public const string BackToActivation = "Retour à l’activation";
     public const string ChangeEmailSame = "Cette adresse est déjà celle de votre compte.";
 
     public static string EmailChanged(string email) =>
-        $"Adresse modifiée. Un nouveau code a été envoyé à {email} ; le précédent n'est plus valable.";
+        $"Adresse modifiée. Un nouveau code a été envoyé à {email} ; le précédent n’est plus valable.";
 
     public static string ChangeEmailRateLimited(TimeSpan wait) =>
         $"Trop de demandes. Réessayez dans {ActivationCountdown.Describe(wait)}.";
@@ -142,7 +145,7 @@ public static class AuthMessages
     public const string ForgotPasswordLink = "Mot de passe oublié\u00A0?";
     public const string ForgotPageTitle = "Mot de passe oublié - 24Agent";
     public const string ForgotTitle = "Mot de passe oublié\u00A0?";
-    public const string ForgotIntro = "Saisissez l'adresse e-mail associée à votre compte. Nous vous enverrons un lien de réinitialisation.";
+    public const string ForgotIntro = "Saisissez l’adresse e-mail associée à votre compte. Nous vous enverrons un lien de réinitialisation.";
     public const string ForgotSubmit = "Envoyer le lien";
     public const string ForgotBusy = "Envoi en cours…";
     public const string BackToLogin = "Retour à la connexion";
@@ -157,13 +160,13 @@ public static class AuthMessages
     public const string SentIntroBefore = "Si un compte est associé à ";
     public static readonly string SentIntroAfter = $", vous recevrez un e-mail de réinitialisation. Le lien est valable {PasswordResetPolicy.ValidityMinutes} minutes.";
 
-    public const string ResendEmail = "Renvoyer l'e-mail";
+    public const string ResendEmail = "Renvoyer l’e-mail";
 
     public static string ResetResendSent(string email) =>
-        $"Si un compte est associé à {email}, un nouvel e-mail vient d'être envoyé.";
+        $"Si un compte est associé à {email}, un nouvel e-mail vient d’être envoyé.";
 
     public static string ResetResendTooSoon(TimeSpan wait) =>
-        $"Une demande vient d'être prise en compte. Vous pourrez renvoyer l'e-mail dans {ActivationCountdown.Describe(wait)}.";
+        $"Une demande vient d’être prise en compte. Vous pourrez renvoyer l’e-mail dans {ActivationCountdown.Describe(wait)}.";
 
     public static string ResetResendRateLimited(TimeSpan wait) =>
         $"Trop de demandes. Réessayez dans {ActivationCountdown.Describe(wait)}.";
@@ -197,11 +200,11 @@ public static class AuthMessages
     public const string LegalVersionLabel = "Version";
     public const string LegalUpdatedLabel = "Dernière mise à jour";
     public const string LegalToComplete = "À compléter";
-    public const string LegalDraftNotice = "Document provisoire : le texte définitif sera publié avant l'ouverture du service.";
+    public const string LegalDraftNotice = "Document provisoire : le texte définitif sera publié avant l’ouverture du service.";
     public const string LegalSectionPlaceholder = "Texte à compléter.";
 
-    public const string TermsPageTitle = "Conditions d'utilisation - 24Agent";
-    public const string TermsTitle = "Conditions d'utilisation";
+    public const string TermsPageTitle = "Conditions d’utilisation - 24Agent";
+    public const string TermsTitle = "Conditions d’utilisation";
 
     public static readonly IReadOnlyList<string> TermsSections =
     [

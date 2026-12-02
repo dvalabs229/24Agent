@@ -1,6 +1,6 @@
 # 05 — Refonte du module Authentification
 
-> Statut : plan validé, aucune livraison encore faite. Décisions : ADR-002 (amendée), ADR-015, ADR-016.
+> Statut : **A1 à A5 livrées** (A5.2 : finition, accessibilité, documentation) ; A0 et A6 restent hors du code livré. Décisions : ADR-002 (amendée), ADR-015, ADR-016.
 > Maquettes : `24Agent Console maquettes` (logo, connexion, création de compte, activation, mot de passe oublié, lien envoyé, nouveau mot de passe, mot de passe modifié, lien expiré). L'écran « adresse inconnue » est **supprimé** (fuite d'existence des comptes).
 
 ## Écarts maquettes ↔ existant (à ne pas perdre de vue)
@@ -18,15 +18,32 @@
 
 | # | Livraison | Contenu | Critères d'acceptation |
 |---|---|---|---|
-| **A0** | Prérequis (sans code) | Maquette d'inscription mise à jour ; textes « E-mail envoyé » corrigés ; compte Brevo + DKIM/DMARC/SPF + expéditeur validé + clé SMTP ; logos (texte en tracés) ; PNG pour e-mails ; textes CGU / confidentialité | Éléments reçus ; domaine d'envoi authentifié |
-| **A1** | Socle design + connexion | Voir détail ci-dessous | Login conforme à la maquette, desktop et mobile ; `dotnet build` et `dotnet test` verts ; autres pages inchangées |
-| **A2** | E-mail + durcissement | `IEmailSender`, `SmtpEmailSender` (MailKit), Mailpit en dev, outbox `OutboundEmail` + worker, modèles, clés Data Protection en base, rate limiting, `ForwardedHeaders` de production | E-mail de test visible dans Mailpit ; session conservée après redémarrage ; 429 au-delà du seuil |
-| **A3** | Inscription + activation | `PasswordRules`, validateur, `IdentityErrorDescriber` français, champ entreprise, `FullName`, CGU versionnées, rôle Owner, migration, `AuthCodes`, `/register`, `/activate`, connexion d'un compte non activé, purge, onboarding minimal | Parcours inscription → code → connecté ; code faux, expiré, bloqué après 5 essais ; renvoi limité à 60 s ; « Modifier l'e-mail » fonctionne |
-| **A4** | Mot de passe oublié | `/forgot-password`, « E-mail envoyé », `/reset-password`, « Mot de passe modifié », « Lien expiré » ; jeton 30 min ; sessions invalidées ; e-mails | Réponse identique pour toute adresse ; lien à usage unique ; lien expiré détecté dès l'ouverture |
-| **A5** | Finition | Tests de bout en bout (`WebApplicationFactory`), accessibilité, textes centralisés (`AuthMessages`), recette Codespaces | Liste « À valider » remplie |
+| **A0** | Prérequis (sans code ; suivi hors dépôt) | Maquette d'inscription mise à jour ; textes « E-mail envoyé » corrigés ; compte Brevo + DKIM/DMARC/SPF + expéditeur validé + clé SMTP ; logos (texte en tracés) ; PNG pour e-mails ; textes CGU / confidentialité | Éléments reçus ; domaine d'envoi authentifié |
+| **A1** ✅ livrée | Socle design + connexion | Voir détail ci-dessous | Login conforme à la maquette, desktop et mobile ; `dotnet build` et `dotnet test` verts ; autres pages inchangées |
+| **A2** ✅ livrée | E-mail + durcissement | `IEmailSender`, `SmtpEmailSender` (MailKit), Mailpit en dev, outbox `OutboundEmail` + worker, modèles, clés Data Protection en base, rate limiting, `ForwardedHeaders` de production | E-mail de test visible dans Mailpit ; session conservée après redémarrage ; 429 au-delà du seuil |
+| **A3** ✅ livrée | Inscription + activation | `PasswordRules`, validateur, `IdentityErrorDescriber` français, champ entreprise, `FullName`, CGU versionnées, rôle Owner, migration, `AuthCodes`, `/register`, `/activate`, connexion d'un compte non activé, purge, onboarding minimal | Parcours inscription → code → connecté ; code faux, expiré, bloqué après 5 essais ; renvoi limité à 60 s ; « Modifier l'e-mail » fonctionne |
+| **A4** ✅ livrée | Mot de passe oublié | `/forgot-password`, « E-mail envoyé », `/reset-password`, « Mot de passe modifié », « Lien expiré » ; jeton 30 min ; sessions invalidées ; e-mails | Réponse identique pour toute adresse ; lien à usage unique ; lien expiré détecté dès l'ouverture |
+| **A5** ✅ livrée | Finition | Tests de bout en bout (`WebApplicationFactory`), accessibilité, textes centralisés (`AuthMessages`), recette Codespaces | Liste « À valider » remplie |
 | **A6** | API d'auth mobile (plus tard) | Jetons d'accès + refresh rotatif, sessions par appareil, endpoints `/api/v1/auth/*` | À cadrer après le choix de la technologie mobile |
 
 Effort A1 à A5 : environ 10 à 12 jours-développeur.
+
+### Livré en A5 (finition)
+- **A5.1** : tests de bout en bout (`WebApplicationFactory`, SQLite) : inscription, activation, connexion, mot de passe oublié, isolation des tenants, journaux sans donnée sensible, en-têtes de sécurité, limitation de débit.
+- **A5.2** : audit d'accessibilité des écrans (focus sur la première erreur, plus de cadre sur les titres focalisés par programme, bouton œil à libellé fixe + `aria-pressed`, mouvement réduit, cibles tactiles ≥ 24 px), textes tous dans `AuthMessages` (apostrophes typographiques comme sur les maquettes), vérification sans JavaScript, documentation, liste de recette.
+- Écarts maquettes restants : voir « Écarts maquettes restants (A5.2) » ci-dessous.
+
+### Écarts maquettes restants (A5.2)
+| Écran | Écart | Décision |
+|---|---|---|
+| Activation, nouveau mot de passe, lien expiré, mot de passe modifié | La maquette change le panneau sombre selon l'écran (titre « Automatisez la relation clients… » à l'activation ; pas de bulles de démonstration sur les trois derniers écrans). L'application affiche le même panneau partout. | **Non corrigé** : `AuthLayout` ne connaît pas la page affichée ; il faut un paramètre de variante porté par chaque page. À planifier avec l'onboarding. |
+| Création de compte | Maquette absente de cette livraison (A0 : maquette à mettre à jour avec le champ entreprise). | Page conforme au système de design ; contrôle visuel à faire quand la maquette sera déposée dans `docs/maquettes/`. |
+| E-mail envoyé | Maquette : « Nous avons envoyé un e-mail… » ; application : « Si un compte est associé à… ». | **Voulu** (ADR-015, réponse neutre). |
+| « Modifier l'e-mail » | Aucune maquette (même gabarit que l'activation). | Voulu. |
+| Bordure des champs | `#CDBFA6` sur blanc : 1,8:1 (WCAG 1.4.11 demande 3:1 pour la limite d'un champ). Conforme à la maquette. | **Gardé** par fidélité ; décision design à prendre (`--field-border`, par ex. `#8F8266` ≈ 3:1). |
+| Apostrophes | Maquette : typographiques (’). | **Corrigé** dans `AuthMessages`. |
+| Cadre noir autour du titre | Visible après navigation (focus du `<h1>`). | **Corrigé** (`auth.css`). |
+
 
 ---
 

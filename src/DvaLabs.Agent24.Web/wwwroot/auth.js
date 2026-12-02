@@ -2,6 +2,7 @@
  * Pages d'authentification : amélioration progressive (ADR-009).
  * Tout fonctionne sans ce script ; il ajoute seulement :
  *   - la bascule œil du mot de passe ([data-auth-toggle-password]) ;
+ *   - le focus sur le premier message d'erreur après une navigation améliorée (HTML natif : autofocus) ;
  *   - l'état « en cours » du bouton d'envoi ([data-auth-submit]) et le blocage du double envoi.
  *   - la jauge de force du mot de passe pendant la saisie ([data-auth-strength], composant StrengthMeter).
  *   - le code d'activation à 6 chiffres : saisie guidée, collage, case en cours ([data-otp-input], composant OtpInput) ;
@@ -26,10 +27,7 @@
 
         var reveal = input.type === "password";
         input.type = reveal ? "text" : "password";
-        toggle.setAttribute("aria-pressed", reveal ? "true" : "false");
-
-        var label = toggle.getAttribute(reveal ? "data-label-hide" : "data-label-show");
-        if (label) { toggle.setAttribute("aria-label", label); }
+        toggle.setAttribute("aria-pressed", reveal ? "true" : "false"); // libellé fixe : seul l'état change
     });
 
     function setBusy(form, button) {
@@ -38,6 +36,7 @@
 
         form.setAttribute("data-auth-busy", "true");
         button.setAttribute("aria-disabled", "true"); // pas « disabled » : le focus reste sur le bouton
+        button.setAttribute("aria-busy", "true");
         button.classList.add("is-busy");
 
         if (label && busyLabel) {
@@ -54,6 +53,7 @@
         var label = button.querySelector(".auth-btn__label");
         var original = button.getAttribute("data-auth-label");
         button.removeAttribute("aria-disabled");
+        button.removeAttribute("aria-busy");
         button.classList.remove("is-busy");
 
         if (label && original !== null) {
@@ -333,9 +333,26 @@
     tickCountdowns();
     syncAllOtp();
 
+    /*
+     * Après une navigation améliorée, le DOM est remplacé : le navigateur ne rejoue pas « autofocus » et Blazor place le focus
+     * sur le titre. On le donne au premier élément marqué autofocus (message d'erreur, champ en faute, saisie du code),
+     * sauf si la personne est déjà dans un champ. Au chargement complet, l'attribut natif suffit.
+     */
+    function focusFirstTarget() {
+        var active = document.activeElement;
+        if (active && active !== document.body && /^(INPUT|TEXTAREA|BUTTON|A)$/.test(active.tagName)) { return; }
+
+        var target = document.querySelector(".auth-layout main [autofocus]");
+        if (target && typeof target.focus === "function") { target.focus(); }
+    }
+
     // Navigation améliorée de Blazor et retour arrière (cache de navigation) : le contenu est remplacé ou restauré sans rechargement.
     if (window.Blazor && typeof window.Blazor.addEventListener === "function") {
-        window.Blazor.addEventListener("enhancedload", function () { tickCountdowns(); syncAllOtp(); });
+        window.Blazor.addEventListener("enhancedload", function () {
+            tickCountdowns();
+            syncAllOtp();
+            window.setTimeout(focusFirstTarget, 0); // après le focus que Blazor pose lui-même sur le titre
+        });
     }
     window.addEventListener("pageshow", function () { tickCountdowns(); syncAllOtp(); });
 })();

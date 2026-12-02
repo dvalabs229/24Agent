@@ -39,6 +39,13 @@ body:has(.auth-layout) {
   outline-offset: 2px;
 }
 
+/* Éléments focalisés par programme seulement (titre après navigation, message d'erreur) : hors de l'ordre de tabulation,
+   donc sans cadre. Le lecteur d'écran les annonce quand même ; l'alerte a déjà son propre cadre rouge. */
+.auth-layout [tabindex="-1"]:focus,
+.auth-layout [tabindex="-1"]:focus-visible {
+  outline: none;
+}
+
 /* ---------- Colonne du formulaire (feuille crème sur mobile) ---------- */
 
 .auth-column {
@@ -300,9 +307,13 @@ body:has(.auth-layout) {
   }
 }
 
+/* Mouvement réduit : plus d'animation ni de transition (le spinner reste un anneau fixe, le libellé « en cours » suffit). */
 @media (prefers-reduced-motion: reduce) {
-  .auth-btn.is-busy::after {
-    animation: none;
+  .auth-layout *,
+  .auth-layout *::before,
+  .auth-layout *::after {
+    animation: none !important;
+    transition: none !important;
   }
 }
 
@@ -872,6 +883,14 @@ body:has(.auth-layout) {
 
 .auth-card__footer.auth-card__footer--link {
   font-size: 0.9375rem;
+}
+
+/* Liens et boutons-liens isolés : cible d'au moins 24 px de haut (WCAG 2.2, 2.5.8) sans changer la mise en page. */
+.auth-card__footer--link a,
+.auth-resend__link,
+.auth-linkbtn {
+  display: inline-block;
+  padding-block: 0.25rem;
 }
 
 .auth-card__footer--link a {

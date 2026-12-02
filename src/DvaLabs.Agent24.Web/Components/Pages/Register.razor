@@ -128,7 +128,7 @@
                 return;
 
             case RegistrationStatus.EmailAlreadyUsed:
-                AddError(nameof(RegisterInput.Email), RegistrationResult.EmailAlreadyUsedMessage);
+                AddError(nameof(RegisterInput.Email), AuthMessages.EmailAlreadyUsed);
                 break;
 
             case RegistrationStatus.RateLimited:

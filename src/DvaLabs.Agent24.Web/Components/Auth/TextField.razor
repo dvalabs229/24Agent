@@ -6,7 +6,8 @@
    le nom de champ SSR, la liaison et la validation du framework. S'utilise comme InputText :
        <TextField @bind-Value="Input.Email" Label="…" />
    Les erreurs de validation du champ (DataAnnotations) s'affichent ici, liées à la saisie par
-   aria-describedby ; aria-invalid est posé par InputText. Un <ValidationMessage> séparé reste possible. *@
+   aria-describedby ; aria-invalid est posé par InputText. Un <ValidationMessage> séparé reste possible.
+   Champ en erreur : autofocus (le navigateur ne retient que le premier), pour que la personne arrive sur la faute. *@
 
 <div class="auth-field">
     <div class="auth-field__head">
@@ -32,6 +33,7 @@
                    placeholder="@Placeholder"
                    aria-required="@(Required ? "true" : null)"
                    aria-describedby="@(HasErrors ? ErrorId : null)"
+                   autofocus="@HasErrors"
                    Value="@Value"
                    ValueChanged="ValueChanged"
                    ValueExpression="ValueExpression" />

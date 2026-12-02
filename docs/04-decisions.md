@@ -108,6 +108,16 @@ Format court : contexte → décision → conséquences.
 - **Politique de mot de passe :** 8 caractères minimum, au moins une lettre, un chiffre et un caractère spécial (non alphanumérique) ; 128 caractères maximum. Source unique `PasswordRules` (Application) utilisée par la configuration Identity, un `IPasswordValidator` (lettre obligatoire), la jauge à 4 niveaux (informative) et les messages. Liste de mots de passe courants refusés : **retenue par défaut**, réversible. Erreurs Identity traduites par un `IdentityErrorDescriber` français.
 - **E-mail :** abstraction `IEmailSender` (Application) ; implémentation unique `SmtpEmailSender` (MailKit). **Production : relais SMTP Brevo** (`smtp-relay.brevo.com`, port 587) ; **dev : Mailpit** (docker-compose). Envoi via une **outbox** (`OutboundEmail`, worker avec reprises, même schéma que `InboundEvent`) ; le corps contenant un code est vidé après envoi, puis la ligne purgée. Modèles HTML dans le code (CSS en ligne, version texte, logo en PNG). Secrets hors dépôt.
 - **Durcissement :** clés Data Protection persistées en base ; rate limiting (connexion, inscription, activation, renvoi, mot de passe oublié) par IP et par e-mail ; `ForwardedHeaders` correctement bornés en production ; journaux d'authentification sans donnée personnelle ni code.
+**Limites connues (A5.2) :**
+- Écart de temps de réponse de quelques millisecondes entre adresse connue et inconnue au « mot de passe oublié » (voir ci-dessus), compensé par le rate limiting.
+- Le décompte de renvoi (0:42) est de l'affichage : il dépend de `auth.js` ; le délai de 60 s est toujours imposé par le serveur.
+- La jauge de force ne connaît pas la liste des mots de passe courants (côté serveur seulement) : « Password1! » est « moyen » à l'écran et refusé à l'envoi.
+- L'adresse e-mail est le seul canal de vérification ; sans accès à la boîte, pas d'activation ni de réinitialisation (pas de récupération manuelle).
+- « Inscription » dit clairement si l'adresse est déjà utilisée (choix assumé, contrairement au mot de passe oublié) : elle permet de savoir qu'un compte existe, limité par le rate limiting.
+- Les comptes jamais activés ne sont purgés qu'au bout de N jours : l'adresse reste réservée jusque-là (« Modifier l'e-mail » permet de se corriger).
+- Panneau de présentation identique sur tous les écrans (la maquette le varie) et bordure des champs à 1,8:1 de contraste (maquette) : voir `docs/05-refonte-authentification.md`.
+- Pas de limite d'appareils ni de liste de sessions ; la session web dure 14 jours glissants. L'authentification mobile par jeton reste à faire (A6).
+- Mode sombre et forced-colors (contraste élevé Windows) non testés sur ces écrans.
 **Conséquences :** quota de l'offre gratuite Brevo (300 e-mails par jour au moment de la décision) à surveiller, avec alerte ; vérifier avant la production si l'offre ajoute un pied de page aux e-mails transactionnels ; l'e-mail est le seul canal de vérification pour l'instant (WhatsApp possible plus tard derrière une abstraction) ; l'application mobile nécessitera des endpoints d'authentification par jeton (piste A6, hors de cette phase).
 
 ## ADR-016 — Système de design et MudBlazor (refonte)

@@ -1,9 +1,10 @@
 @* Message d'erreur du formulaire (identifiants incorrects, verrouillage…). Rien n'est rendu s'il est vide.
-   role="alert" + aria-live="polite" : annoncé sans interrompre la saisie. L'icône évite que la couleur
-   soit le seul indice. *@
+   Page rendue par le serveur : une alerte présente dès le chargement n'est pas toujours annoncée. L'alerte reçoit donc
+   le focus (tabindex="-1" + autofocus, sans cadre : voir auth.css) et le lecteur d'écran la lit. role="alert" suffit
+   (aria-live="polite" le contredisait). L'icône évite que la couleur soit le seul indice. *@
 @if (ChildContent is not null || !string.IsNullOrEmpty(Message))
 {
-    <div class="auth-alert" role="alert" aria-live="polite">
+    <div class="auth-alert" role="alert" tabindex="-1" autofocus>
         <AuthIcon Kind="AuthIconKind.Alert" Size="20" />
         <div class="auth-alert__text">
             @if (ChildContent is not null)
