@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.RegularExpressions;
 using System.Web;
 using DvaLabs.Agent24.Web.Components.Auth;
 
@@ -101,21 +102,34 @@ public static class Journeys
         return await browser.SubmitAsync(form, "reset-password", f => f.Set("Password", newPassword).Set("Confirmation", newPassword));
     }
 
-    /// <summary>Le jeton du lien n'est jamais réécrit dans la page, ni tel quel, ni encodé pour une URL, ni pour du HTML.</summary>
+    /// <summary>
+    /// Le jeton du lien n'est jamais réécrit dans la page, ni tel quel, ni encodé pour une URL, ni pour du HTML.
+    /// Seule exception : l'attribut « action » d'un formulaire qui vaut exactement l'adresse de la page (celle que le
+    /// navigateur affiche déjà, et où il enverrait le formulaire sans cet attribut : le serveur relit le jeton dans la requête).
+    /// Tout autre emplacement (champ caché, texte, lien) reste refusé.
+    /// </summary>
     public static void AssertTokenNotEchoed(string linkPathAndQuery, PageResponse page)
     {
         var token = TokenOf(linkPathAndQuery);
+        var body = SelfActionAttribute.Replace(page.Body, match =>
+        {
+            var action = WebUtility.HtmlDecode(match.Groups["value"].Value);
+            return action == linkPathAndQuery || action == page.RequestUri.PathAndQuery ? "" : match.Value;
+        });
+
         foreach (var form in new[] { token, Uri.EscapeDataString(token), WebUtility.HtmlEncode(token) })
         {
-            var at = page.Body.IndexOf(form, StringComparison.Ordinal);
+            var at = body.IndexOf(form, StringComparison.Ordinal);
             if (at >= 0)
             {
                 // Le message montre le HTML juste AVANT le jeton (jamais le jeton lui-même) : on voit quel élément le réécrit.
-                var before = page.Body[Math.Max(0, at - 200)..at];
+                var before = body[Math.Max(0, at - 200)..at];
                 Assert.Fail($"Jeton réécrit dans la page. HTML juste avant : …{before}");
             }
         }
     }
+
+    private static readonly Regex SelfActionAttribute = new(@"\saction=""(?<value>[^""]*)""", RegexOptions.CultureInvariant);
 
     private static string QueryValue(string pathAndQuery, string name) =>
         HttpUtility.ParseQueryString(new Uri("https://localhost" + pathAndQuery).Query)[name]
