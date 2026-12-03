@@ -2,10 +2,11 @@ using DvaLabs.Agent24.Domain.Entities;
 
 namespace DvaLabs.Agent24.Domain.Tests;
 
-public class InboundEventTests
+public class ExternalEventTests
 {
-    private static InboundEvent New(string externalId = "3EB0AAA", DateTimeOffset? at = null) =>
-        new(Guid.NewGuid(), Guid.NewGuid(), "Message", externalId, "{}", at ?? DateTimeOffset.UtcNow);
+    private static ExternalEvent New(string externalId = "3EB0AAA", DateTimeOffset? at = null,
+        ExternalEventSource source = ExternalEventSource.Channel, Guid? sourceId = null) =>
+        new(Guid.NewGuid(), source, sourceId ?? Guid.NewGuid(), "Message", externalId, "{}", at ?? DateTimeOffset.UtcNow);
 
     [Fact]
     public void New_event_is_not_processed()
@@ -65,5 +66,43 @@ public class InboundEventTests
 
         Assert.True(e.IsProcessed);
         Assert.Equal("TimeoutException", e.LastError);
+    }
+
+    [Fact]
+    public void The_source_and_its_id_are_kept()
+    {
+        var id = Guid.NewGuid();
+
+        var e = New(source: ExternalEventSource.Payment, sourceId: id);
+
+        Assert.Equal(ExternalEventSource.Payment, e.Source);
+        Assert.Equal(id, e.SourceId);
+        Assert.Equal("3EB0AAA", e.ExternalEventId);
+    }
+
+    [Fact]
+    public void An_empty_source_id_is_rejected()
+    {
+        Assert.Throws<ArgumentException>(() => New(sourceId: Guid.Empty));
+    }
+
+    [Fact]
+    public void An_unknown_source_is_rejected()
+    {
+        Assert.Throws<ArgumentException>(() => New(source: (ExternalEventSource)99));
+    }
+
+    [Fact]
+    public void An_empty_event_type_is_rejected()
+    {
+        Assert.Throws<ArgumentException>(() =>
+            new ExternalEvent(Guid.NewGuid(), ExternalEventSource.Channel, Guid.NewGuid(), " ", "X", "{}", DateTimeOffset.UtcNow));
+    }
+
+    [Fact]
+    public void An_empty_tenant_is_rejected()
+    {
+        Assert.Throws<ArgumentException>(() =>
+            new ExternalEvent(Guid.Empty, ExternalEventSource.Channel, Guid.NewGuid(), "Message", "X", "{}", DateTimeOffset.UtcNow));
     }
 }

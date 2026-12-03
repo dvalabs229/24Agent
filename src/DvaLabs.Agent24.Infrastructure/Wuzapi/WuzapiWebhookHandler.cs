@@ -1,7 +1,8 @@
-using System.Text.Json;
+using System.Text;
 using DvaLabs.Agent24.Application.Abstractions;
 using DvaLabs.Agent24.Domain;
 using DvaLabs.Agent24.Domain.Entities;
+using DvaLabs.Agent24.Infrastructure.Inbox;
 using DvaLabs.Agent24.Infrastructure.Persistence;
 using DvaLabs.Agent24.Infrastructure.Tenancy;
 using Microsoft.EntityFrameworkCore;
@@ -12,12 +13,13 @@ namespace DvaLabs.Agent24.Infrastructure.Wuzapi;
 public enum WebhookOutcome { Accepted, Duplicate, Ignored, Unauthorized, NotFound, BadRequest }
 
 /// <summary>
-/// Traite un webhook Wuzapi : authentifie (HMAC), résout canal et tenant, enregistre l'événement de façon idempotente.
-/// L'enregistrement en base est rapide ; l'agent traitera l'événement plus tard (outbox), pas dans cette requête.
+/// Traite un webhook Wuzapi : authentifie (HMAC), résout canal et tenant, enregistre l'événement de façon idempotente
+/// puis met en file la tâche ProcessExternalEvent. L'enregistrement est rapide ; le traitement se fait plus tard, par la file.
 /// </summary>
 public sealed class WuzapiWebhookHandler(
     AppDbContext db,
     TenantContext tenantContext,
+    IJobQueue jobQueue,
     WuzapiInstanceKeys keys,
     TimeProvider clock,
     ILogger<WuzapiWebhookHandler> logger)
@@ -49,7 +51,7 @@ public sealed class WuzapiWebhookHandler(
             case WuzapiEventKind.Message:
                 return parsed.Message is null
                     ? WebhookOutcome.Ignored
-                    : await StoreMessageAsync(channel, parsed.Message, now, ct);
+                    : await StoreMessageAsync(channel, parsed.Message, body, now, ct);
 
             case WuzapiEventKind.Connected:
             case WuzapiEventKind.PairSuccess:
@@ -67,29 +69,41 @@ public sealed class WuzapiWebhookHandler(
     }
 
     private async Task<WebhookOutcome> StoreMessageAsync(Channel channel,
-        InboundChannelEvent message, DateTimeOffset now, CancellationToken ct)
+        InboundChannelEvent message, byte[] body, DateTimeOffset now, CancellationToken ct)
     {
         if (await ExistsAsync(channel.Id, message.ExternalMessageId, ct)) return WebhookOutcome.Duplicate;
 
-        var inbound = new InboundEvent(channel.TenantId, channel.Id, "Message", message.ExternalMessageId,
-            JsonSerializer.Serialize(message), now);
-        db.InboundEvents.Add(inbound);
+        // Corps brut : le connecteur du canal le normalisera au traitement (la limite de taille est appliquée par l'endpoint).
+        var external = new ExternalEvent(channel.TenantId, ExternalEventSource.Channel, channel.Id, "Message",
+            message.ExternalMessageId, Encoding.UTF8.GetString(body), now);
+        db.ExternalEvents.Add(external);
         try
         {
-            await db.SaveChangesAsync(ct);
+            // Même contexte que db : l'enregistrement de la tâche valide AUSSI l'événement, dans une seule transaction.
+            // Pas de fenêtre où l'événement existerait sans tâche ; la clé de déduplication protège d'une double tâche.
+            var enqueued = await jobQueue.EnqueueAsync(
+                ProcessExternalEventJob.Type,
+                ProcessExternalEventJob.Payload(external.Id),
+                channel.TenantId,
+                serializationKey: ProcessExternalEventJob.SerializationKey(ExternalEventSource.Channel, channel.Id),
+                dedupKey: ProcessExternalEventJob.DedupKey(external.Id),
+                ct: ct);
+            // Impossible avec un identifiant tout neuf ; si cela arrivait, l'événement n'est pas enregistré : on laisse Wuzapi rejouer.
+            if (!enqueued) throw new InvalidOperationException("La tâche de traitement n'a pas pu être mise en file.");
             return WebhookOutcome.Accepted;
         }
         catch (DbUpdateException)
         {
-            // Course entre deux livraisons du même webhook : l'index unique a joué son rôle.
-            db.Entry(inbound).State = EntityState.Detached;
+            // Course entre deux livraisons du même webhook : l'index unique a joué son rôle (rien n'a été enregistré).
+            db.Entry(external).State = EntityState.Detached;
             if (await ExistsAsync(channel.Id, message.ExternalMessageId, ct)) return WebhookOutcome.Duplicate;
             throw;
         }
     }
 
-    private Task<bool> ExistsAsync(Guid channelId, string externalMessageId, CancellationToken ct) =>
-        db.InboundEvents.AnyAsync(e => e.ChannelId == channelId && e.ExternalMessageId == externalMessageId, ct);
+    private Task<bool> ExistsAsync(Guid channelId, string externalEventId, CancellationToken ct) =>
+        db.ExternalEvents.AnyAsync(e => e.Source == ExternalEventSource.Channel && e.SourceId == channelId
+            && e.ExternalEventId == externalEventId, ct);
 
     private async Task UpdateStatusAsync(Guid channelId, ChannelStatus status, CancellationToken ct)
     {

@@ -5,7 +5,7 @@ using DvaLabs.Agent24.Domain;
 namespace DvaLabs.Agent24.Infrastructure.Tests;
 
 /// <summary>
-/// Les événements entrants sont stockés en JSON (InboundEvent.Payload) : les charges utiles écrites avant LA-1
+/// Les événements entrants sont relus en JSON par le traitement (anciens ExternalEvent.Payload) : les charges utiles écrites avant LA-1
 /// (sans type ni pièces jointes) doivent rester lisibles.
 /// </summary>
 public sealed class InboundChannelEventTests

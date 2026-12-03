@@ -1,6 +1,8 @@
 using System.Text;
 using DvaLabs.Agent24.Domain;
 using DvaLabs.Agent24.Domain.Entities;
+using DvaLabs.Agent24.Infrastructure.Inbox;
+using DvaLabs.Agent24.Infrastructure.Jobs;
 using DvaLabs.Agent24.Infrastructure.Persistence;
 using DvaLabs.Agent24.Infrastructure.Tenancy;
 using DvaLabs.Agent24.Infrastructure.Wuzapi;
@@ -25,7 +27,8 @@ public sealed class WuzapiWebhookHandlerTests : IDisposable
     }
 
     private WuzapiWebhookHandler NewHandler(AppDbContext db, TenantContext tenant) =>
-        new(db, tenant, _keys, TimeProvider.System, NullLogger<WuzapiWebhookHandler>.Instance);
+        // La file partage le contexte de la requête, comme dans l'application (événement et tâche enregistrés ensemble).
+        new(db, tenant, new JobQueue(db, TimeProvider.System), _keys, TimeProvider.System, NullLogger<WuzapiWebhookHandler>.Instance);
 
     private async Task<Channel> SeedChannelAsync(Tenant tenant, ChannelStatus status = ChannelStatus.Connected)
     {
@@ -69,10 +72,11 @@ public sealed class WuzapiWebhookHandlerTests : IDisposable
 
         Assert.Equal(WebhookOutcome.Accepted, outcome);
         await using var read = _db.CreateContext(tenant.Id);
-        var stored = Assert.Single(await read.InboundEvents.ToListAsync());
-        Assert.Equal(channel.Id, stored.ChannelId);
+        var stored = Assert.Single(await read.ExternalEvents.ToListAsync());
+        Assert.Equal(ExternalEventSource.Channel, stored.Source);
+        Assert.Equal(channel.Id, stored.SourceId);
         Assert.Equal(tenant.Id, stored.TenantId);
-        Assert.Equal("3EB01", stored.ExternalMessageId);
+        Assert.Equal("3EB01", stored.ExternalEventId);
         Assert.Equal("Message", stored.EventType);
         Assert.Contains("Bonjour", stored.Payload);
         Assert.False(stored.IsProcessed);
@@ -92,7 +96,47 @@ public sealed class WuzapiWebhookHandlerTests : IDisposable
         Assert.Equal(WebhookOutcome.Accepted, first);
         Assert.Equal(WebhookOutcome.Duplicate, second);
         await using var read = _db.CreateContext(tenant.Id);
-        Assert.Single(await read.InboundEvents.ToListAsync());
+        var stored = Assert.Single(await read.ExternalEvents.ToListAsync());
+        // Un doublon ne crée ni second événement ni seconde tâche.
+        var job = Assert.Single(await read.BackgroundJobs.ToListAsync());
+        Assert.Equal(ProcessExternalEventJob.DedupKey(stored.Id), job.DedupKey);
+    }
+
+    [Fact]
+    public async Task A_stored_message_queues_one_job_for_the_channel_and_tenant()
+    {
+        var tenant = await _db.SeedTenantAsync("A");
+        var channel = await SeedChannelAsync(tenant);
+
+        await SendAsync(channel.Id, MessageJson("3EB11", "Bonjour"));
+
+        await using var read = _db.CreateContext(tenant.Id);
+        var stored = await read.ExternalEvents.SingleAsync();
+        var job = Assert.Single(await read.BackgroundJobs.ToListAsync());
+        Assert.Equal(ProcessExternalEventJob.Type, job.Type);
+        Assert.Equal(tenant.Id, job.TenantId);
+        Assert.Equal($"channel:{channel.Id}", job.SerializationKey);
+        Assert.Equal(BackgroundJobStatus.Pending, job.Status);
+        Assert.True(ProcessExternalEventJob.TryReadEventId(job.Payload, out var eventId));
+        Assert.Equal(stored.Id, eventId);
+        // La charge utile de la tâche ne porte jamais le contenu du message.
+        Assert.DoesNotContain("Bonjour", job.Payload);
+    }
+
+    [Fact]
+    public async Task Two_messages_of_the_same_channel_share_the_serialization_key()
+    {
+        var tenant = await _db.SeedTenantAsync("A");
+        var channel = await SeedChannelAsync(tenant);
+
+        await SendAsync(channel.Id, MessageJson("3EB12", "Un"));
+        await SendAsync(channel.Id, MessageJson("3EB13", "Deux"));
+
+        await using var read = _db.CreateContext(tenant.Id);
+        var jobs = await read.BackgroundJobs.ToListAsync();
+        Assert.Equal(2, jobs.Count);
+        Assert.Single(jobs.Select(j => j.SerializationKey).Distinct());
+        Assert.Equal(2, jobs.Select(j => j.DedupKey).Distinct().Count());
     }
 
     [Fact]
@@ -105,7 +149,8 @@ public sealed class WuzapiWebhookHandlerTests : IDisposable
 
         Assert.Equal(WebhookOutcome.Unauthorized, outcome);
         await using var read = _db.CreateContext(tenant.Id);
-        Assert.Empty(await read.InboundEvents.ToListAsync());
+        Assert.Empty(await read.ExternalEvents.ToListAsync());
+        Assert.Empty(await read.BackgroundJobs.ToListAsync());
     }
 
     [Fact]
@@ -156,9 +201,9 @@ public sealed class WuzapiWebhookHandlerTests : IDisposable
         await SendAsync(channelA.Id, MessageJson("3EB07", "Confidentiel"));
 
         await using var readB = _db.CreateContext(b.Id);
-        Assert.Empty(await readB.InboundEvents.ToListAsync());
+        Assert.Empty(await readB.ExternalEvents.ToListAsync());
         await using var readA = _db.CreateContext(a.Id);
-        Assert.Single(await readA.InboundEvents.ToListAsync());
+        Assert.Single(await readA.ExternalEvents.ToListAsync());
     }
 
     [Fact]
@@ -172,7 +217,8 @@ public sealed class WuzapiWebhookHandlerTests : IDisposable
 
         Assert.Equal(WebhookOutcome.Ignored, outcome);
         await using var read = _db.CreateContext(tenant.Id);
-        Assert.Empty(await read.InboundEvents.ToListAsync());
+        Assert.Empty(await read.ExternalEvents.ToListAsync());
+        Assert.Empty(await read.BackgroundJobs.ToListAsync());
     }
 
     [Fact]
@@ -201,6 +247,9 @@ public sealed class WuzapiWebhookHandlerTests : IDisposable
         Assert.Equal(WebhookOutcome.Accepted, outcome);
         await using var read = _db.CreateContext(tenant.Id);
         Assert.Equal(after, (await read.Channels.SingleAsync()).Status);
+        // Un changement d'état de session ne passe pas par la file.
+        Assert.Empty(await read.ExternalEvents.ToListAsync());
+        Assert.Empty(await read.BackgroundJobs.ToListAsync());
     }
 
     [Fact]
@@ -219,7 +268,7 @@ public sealed class WuzapiWebhookHandlerTests : IDisposable
 
         Assert.Equal(WebhookOutcome.NotFound, outcome);
         await using var read = _db.CreateContext(tenant.Id);
-        Assert.Empty(await read.InboundEvents.ToListAsync());
+        Assert.Empty(await read.ExternalEvents.ToListAsync());
     }
 
     [Fact]
@@ -236,8 +285,9 @@ public sealed class WuzapiWebhookHandlerTests : IDisposable
 
         Assert.Equal(WebhookOutcome.Accepted, outcome);
         await using var read = _db.CreateContext(tenant.Id);
-        var stored = Assert.Single(await read.InboundEvents.ToListAsync());
-        var message = System.Text.Json.JsonSerializer.Deserialize<DvaLabs.Agent24.Application.Abstractions.InboundChannelEvent>(stored.Payload)!;
+        var stored = Assert.Single(await read.ExternalEvents.ToListAsync());
+        // Le corps brut est conservé tel quel ; la normalisation est celle du connecteur, au traitement.
+        var message = WuzapiWebhookParser.Parse(Encoding.UTF8.GetBytes(stored.Payload), "a24-x", DateTimeOffset.UtcNow)!.Message!;
         Assert.Equal("Photo", message.Text);
         Assert.Equal(MessageKind.Image, message.Kind);
         Assert.Equal("image/jpeg", Assert.Single(message.Attachments).MimeType);

@@ -31,7 +31,8 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRo
     public DbSet<Message> Messages => Set<Message>();
     public DbSet<MessageAttachment> MessageAttachments => Set<MessageAttachment>();
     public DbSet<CatalogItem> CatalogItems => Set<CatalogItem>();
-    public DbSet<InboundEvent> InboundEvents => Set<InboundEvent>();
+    /// <summary>Webhooks bruts (canaux et paiements), enregistrés avant tout traitement (ADR-020).</summary>
+    public DbSet<ExternalEvent> ExternalEvents => Set<ExternalEvent>();
     /// <summary>File de tâches durable (ADR-020) : non tenant (lue par le worker avant de fixer le tenant), donc sans filtre de requête.</summary>
     public DbSet<BackgroundJob> BackgroundJobs => Set<BackgroundJob>();
     public DbSet<CompanyProfile> CompanyProfiles => Set<CompanyProfile>();
@@ -127,16 +128,15 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRo
             e.HasOne<Message>().WithMany().HasForeignKey(x => x.MessageId).OnDelete(DeleteBehavior.Restrict);
         });
 
-        builder.Entity<InboundEvent>(e =>
+        builder.Entity<ExternalEvent>(e =>
         {
             e.Property(x => x.EventType).HasMaxLength(50).IsRequired();
-            e.Property(x => x.ExternalMessageId).HasMaxLength(200).IsRequired();
+            e.Property(x => x.ExternalEventId).HasMaxLength(200).IsRequired();
             e.Property(x => x.Payload).IsRequired();
             e.Property(x => x.LastError).HasMaxLength(500);
-            e.HasOne<Channel>().WithMany().HasForeignKey(x => x.ChannelId).OnDelete(DeleteBehavior.Restrict);
+            // SourceId désigne un canal OU un compte de paiement selon Source : pas de clé étrangère (référence polymorphe).
             // Idempotence : un webhook rejoué ne crée jamais de doublon.
-            e.HasIndex(x => new { x.ChannelId, x.ExternalMessageId }).IsUnique();
-            // Le worker cherchera les événements non traités.
+            e.HasIndex(x => new { x.Source, x.SourceId, x.ExternalEventId }).IsUnique();
             e.HasIndex(x => x.ProcessedAt);
         });
 

@@ -49,7 +49,7 @@ public sealed class RichMessageInboxTests : InboxTestBase
         var stored = await read.Messages.SingleAsync();
         Assert.Equal(kind, stored.Kind);
         Assert.Equal("", stored.Text);
-        Assert.Equal(InboundEventProcessor.MediaPlaceholder, (await read.Conversations.SingleAsync()).LastMessagePreview);
+        Assert.Equal(ExternalEventProcessor.MediaPlaceholder, (await read.Conversations.SingleAsync()).LastMessagePreview);
     }
 
     [Fact]

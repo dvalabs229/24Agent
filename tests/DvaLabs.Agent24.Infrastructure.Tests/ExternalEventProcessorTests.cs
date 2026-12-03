@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DvaLabs.Agent24.Infrastructure.Tests;
 
-public sealed class InboundEventProcessorTests : InboxTestBase
+public sealed class ExternalEventProcessorTests : InboxTestBase
 {
     [Fact]
     public async Task A_message_creates_customer_identity_conversation_and_message()
@@ -38,7 +38,7 @@ public sealed class InboundEventProcessorTests : InboxTestBase
         Assert.Equal(MessageSender.Customer, message.Sender);
         Assert.Equal("MSG1", message.ExternalMessageId);
         Assert.Equal(T0, message.CreatedAt);
-        Assert.True((await read.InboundEvents.SingleAsync()).IsProcessed);
+        Assert.True((await read.ExternalEvents.SingleAsync()).IsProcessed);
     }
 
     [Fact]
@@ -82,7 +82,7 @@ public sealed class InboundEventProcessorTests : InboxTestBase
 
         await using var read = Database.CreateContext(tenant.Id);
         Assert.Equal("", (await read.Messages.SingleAsync()).Text);
-        Assert.Equal(InboundEventProcessor.MediaPlaceholder, (await read.Conversations.SingleAsync()).LastMessagePreview);
+        Assert.Equal(ExternalEventProcessor.MediaPlaceholder, (await read.Conversations.SingleAsync()).LastMessagePreview);
     }
 
     [Fact]
@@ -202,7 +202,7 @@ public sealed class InboundEventProcessorTests : InboxTestBase
 
         Assert.Equal(ProcessOutcome.Abandoned, outcome);
         await using var read = Database.CreateContext(tenant.Id);
-        Assert.True((await read.InboundEvents.SingleAsync()).IsProcessed);
+        Assert.True((await read.ExternalEvents.SingleAsync()).IsProcessed);
         Assert.Equal(0, await read.Customers.CountAsync());
         Assert.Equal(0, await read.ChannelIdentities.CountAsync());
         Assert.Equal(0, await read.Conversations.CountAsync());
@@ -234,7 +234,7 @@ public sealed class InboundEventProcessorTests : InboxTestBase
 
         Assert.Equal(ProcessOutcome.Abandoned, outcome);
         await using var read = Database.CreateContext(tenant.Id);
-        var stored = await read.InboundEvents.SingleAsync();
+        var stored = await read.ExternalEvents.SingleAsync();
         Assert.True(stored.IsProcessed);
         Assert.NotNull(stored.LastError);
         Assert.Equal(0, await read.Messages.CountAsync());

@@ -35,8 +35,8 @@ public sealed record AttachmentRef(
     int? DurationSeconds);
 
 /// <summary>
-/// Message entrant normalisé, indépendant du fournisseur (Wuzapi, API Cloud officielle…). Sérialisé tel quel dans
-/// <c>InboundEvent.Payload</c> : les champs ajoutés ont des valeurs par défaut pour relire les anciennes charges utiles.
+/// Message entrant normalisé, indépendant du fournisseur (Wuzapi, API Cloud officielle…). Les événements enregistrés avant LA-4b (<c>ExternalEvent.Payload</c>)
+/// le contiennent encore sérialisé : les champs ajoutés ont des valeurs par défaut pour relire les anciennes charges utiles.
 /// </summary>
 /// <param name="Text">Texte du message, ou légende du média ; vide s'il n'y en a pas.</param>
 public sealed record InboundChannelEvent(

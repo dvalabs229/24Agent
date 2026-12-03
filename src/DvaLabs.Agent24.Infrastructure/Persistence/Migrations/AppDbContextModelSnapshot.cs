@@ -422,6 +422,63 @@ namespace DvaLabs.Agent24.Infrastructure.Persistence.Migrations
                     b.ToTable("Customers");
                 });
 
+            modelBuilder.Entity("DvaLabs.Agent24.Domain.Entities.ExternalEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("EventType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("ExternalEventId")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("Payload")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset?>("ProcessedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("ReceivedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Source")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("SourceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProcessedAt");
+
+                    b.HasIndex("TenantId");
+
+                    b.HasIndex("Source", "SourceId", "ExternalEventId")
+                        .IsUnique();
+
+                    b.ToTable("ExternalEvents");
+                });
+
             modelBuilder.Entity("DvaLabs.Agent24.Domain.Entities.FaqEntry", b =>
                 {
                     b.Property<Guid>("Id")
@@ -452,60 +509,6 @@ namespace DvaLabs.Agent24.Infrastructure.Persistence.Migrations
                     b.HasIndex("TenantId");
 
                     b.ToTable("FaqEntries");
-                });
-
-            modelBuilder.Entity("DvaLabs.Agent24.Domain.Entities.InboundEvent", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
-
-                    b.Property<int>("Attempts")
-                        .HasColumnType("integer");
-
-                    b.Property<Guid>("ChannelId")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("EventType")
-                        .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("character varying(50)");
-
-                    b.Property<string>("ExternalMessageId")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
-
-                    b.Property<string>("LastError")
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)");
-
-                    b.Property<string>("Payload")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<DateTimeOffset?>("ProcessedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<DateTimeOffset>("ReceivedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<Guid>("TenantId")
-                        .HasColumnType("uuid");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("ProcessedAt");
-
-                    b.HasIndex("TenantId");
-
-                    b.HasIndex("ChannelId", "ExternalMessageId")
-                        .IsUnique();
-
-                    b.ToTable("InboundEvents");
                 });
 
             modelBuilder.Entity("DvaLabs.Agent24.Domain.Entities.Message", b =>
@@ -1068,7 +1071,7 @@ namespace DvaLabs.Agent24.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("DvaLabs.Agent24.Domain.Entities.FaqEntry", b =>
+            modelBuilder.Entity("DvaLabs.Agent24.Domain.Entities.ExternalEvent", b =>
                 {
                     b.HasOne("DvaLabs.Agent24.Domain.Entities.Tenant", null)
                         .WithMany()
@@ -1077,14 +1080,8 @@ namespace DvaLabs.Agent24.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("DvaLabs.Agent24.Domain.Entities.InboundEvent", b =>
+            modelBuilder.Entity("DvaLabs.Agent24.Domain.Entities.FaqEntry", b =>
                 {
-                    b.HasOne("DvaLabs.Agent24.Domain.Entities.Channel", null)
-                        .WithMany()
-                        .HasForeignKey("ChannelId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
                     b.HasOne("DvaLabs.Agent24.Domain.Entities.Tenant", null)
                         .WithMany()
                         .HasForeignKey("TenantId")

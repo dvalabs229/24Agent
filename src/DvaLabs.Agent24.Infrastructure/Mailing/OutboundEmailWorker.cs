@@ -14,7 +14,7 @@ public sealed record OutboundBatchResult(int Sent, int Retried, int Abandoned)
 }
 
 /// <summary>
-/// Envoie en continu les e-mails de l'outbox (même schéma que InboundEventWorker, ADR-011/015).
+/// Envoie en continu les e-mails de l'outbox (même schéma que l'ancien worker des événements entrants, ADR-011/015).
 /// Sondage toutes les 2 secondes ; 5 tentatives au plus avec une attente croissante ; seules les pannes
 /// temporaires sont rejouées, les autres échecs abandonnent tout de suite. Après envoi (ou abandon), le corps
 /// est vidé car il peut contenir un code ; la ligne est purgée au bout de quelques jours.

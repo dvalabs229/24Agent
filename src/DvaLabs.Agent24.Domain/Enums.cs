@@ -44,3 +44,6 @@ public enum AuthCodePurpose { Activation = 1 }
 /// Failed = échec d'une tentative, nouvel essai programmé (RunAt) ; Abandoned = tentatives épuisées.
 /// </summary>
 public enum BackgroundJobStatus { Pending = 0, Running = 1, Succeeded = 2, Failed = 3, Abandoned = 4 }
+
+/// <summary>Origine d'un <see cref="Entities.ExternalEvent"/> : un canal de messagerie ou un compte de paiement (ADR-020). Valeurs persistées : ne jamais les renuméroter.</summary>
+public enum ExternalEventSource { Channel = 1, Payment = 2 }

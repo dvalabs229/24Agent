@@ -46,6 +46,9 @@ internal sealed class JobHarness : IDisposable
         new(_provider.GetRequiredService<IServiceScopeFactory>(), Clock, NullLogger<JobWorker>.Instance,
             options ?? new JobWorkerOptions(BatchSize: 4, MaxConcurrency: 1));
 
+    /// <summary>Un scope du conteneur de l'application (une « requête »), pour résoudre un service comme le ferait l'application.</summary>
+    public AsyncServiceScope CreateScope() => _provider.CreateAsyncScope();
+
     public async Task<bool> EnqueueAsync(string type, string payload = "{}", Guid? tenantId = null,
         DateTimeOffset? runAt = null, string? serializationKey = null, string? dedupKey = null)
     {

@@ -67,11 +67,12 @@ public static class DependencyInjection
         services.AddScoped<IChannelSessionService, WuzapiChannelSessionService>();
         services.AddScoped<WuzapiWebhookHandler>();
 
-        // Boîte de réception : événements entrants -> conversations, temps réel, envoi manuel.
+        // Boîte de réception : événements externes -> conversations, temps réel, envoi manuel.
         services.AddSingleton<IInboxNotifier, InboxNotifier>();
-        services.AddScoped<InboundEventProcessor>();
+        services.AddScoped<ExternalEventProcessor>();
         services.AddScoped<IInboxService, InboxService>();
-        services.AddHostedService<InboundEventWorker>();
+        // Les événements externes sont traités par la file de tâches (ADR-020), plus par un worker dédié.
+        services.AddScoped<IJobHandler, ProcessExternalEventJobHandler>();
 
         // Connaissance de l'entreprise : catalogue (écrans) et lecteur de l'agent.
         services.AddScoped<ICatalogService, CatalogService>();

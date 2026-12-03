@@ -3,7 +3,7 @@ using DvaLabs.Agent24.Domain.Common;
 namespace DvaLabs.Agent24.Domain.Entities;
 
 /// <summary>
-/// E-mail en attente d'envoi (table d'outbox, même principe qu'<see cref="InboundEvent"/>).
+/// E-mail en attente d'envoi (table d'outbox, même principe qu'<see cref="ExternalEvent"/>).
 /// Volontairement NON tenant : il sert avant toute connexion (activation, mot de passe oublié),
 /// donc ni filtre ni clé de tenant.
 /// Les corps peuvent contenir un code ou un lien : ils sont vidés dès l'envoi (ou l'abandon).
