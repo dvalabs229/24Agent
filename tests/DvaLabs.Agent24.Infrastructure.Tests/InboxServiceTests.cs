@@ -1,6 +1,7 @@
 using DvaLabs.Agent24.Application.Abstractions;
 using DvaLabs.Agent24.Domain;
 using DvaLabs.Agent24.Domain.Entities;
+using DvaLabs.Agent24.Infrastructure.Channels;
 using DvaLabs.Agent24.Infrastructure.Inbox;
 using DvaLabs.Agent24.Infrastructure.Persistence;
 using DvaLabs.Agent24.Infrastructure.Tenancy;
@@ -13,15 +14,26 @@ public sealed class InboxServiceTests : InboxTestBase
 {
     private sealed class FakeConnector : IChannelConnector
     {
-        public ChannelType Type => ChannelType.WhatsAppUnofficial;
+        public ChannelKind Kind => ChannelKind.WhatsApp;
+        public ChannelProvider Provider => ChannelProvider.Wuzapi;
+        public ChannelCapabilities Capabilities { get; } = new(false, false, false, false, false);
         public SendResult Result { get; set; } = new(true, "WA-OUT-1", null);
-        public List<OutboundChannelMessage> Sent { get; } = [];
+        public List<OutboundContent> Sent { get; } = [];
 
-        public Task<SendResult> SendTextAsync(OutboundChannelMessage message, CancellationToken ct = default)
+        public InboundNormalization? NormalizeInbound(ReadOnlyMemory<byte> payload, string channelExternalId, DateTimeOffset receivedAt) =>
+            throw new NotSupportedException();
+
+        public Task<SendResult> SendAsync(OutboundContent content, CancellationToken ct = default)
         {
-            Sent.Add(message);
+            Sent.Add(content);
             return Task.FromResult(Result);
         }
+
+        public Task SendTypingAsync(string channelExternalId, string recipientExternalId, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task<Stream> DownloadMediaAsync(string channelExternalId, AttachmentRef attachment, CancellationToken ct = default) =>
+            throw new NotSupportedException();
     }
 
     private readonly FakeConnector _connector = new();
@@ -33,7 +45,7 @@ public sealed class InboxServiceTests : InboxTestBase
     private (InboxService Service, AppDbContext Db) NewService(Guid tenantId)
     {
         var (db, tenant) = NewScope(tenantId);
-        var service = new InboxService(db, tenant, [_connector], Notifier, _clock, NullLogger<InboxService>.Instance);
+        var service = new InboxService(db, tenant, new ChannelConnectorRegistry([_connector]), Notifier, _clock, NullLogger<InboxService>.Instance);
         return (service, db);
     }
 
@@ -254,5 +266,29 @@ public sealed class InboxServiceTests : InboxTestBase
             await service.SendMessageAsync(conversationId, "Salut");
 
         Assert.Contains(events, e => e.ConversationId == conversationId && e.Kind == InboxEventKind.MessageSent);
+    }
+
+    [Fact]
+    public async Task Sending_on_a_channel_without_registered_connector_fails_cleanly()
+    {
+        var tenant = await Database.SeedTenantAsync("A");
+        var channel = new Channel(tenant.Id, ChannelKind.WhatsApp, ChannelProvider.WhatsAppCloud, "Officiel");
+        channel.SetExternalId("waba-1");
+        await using (var seed = Database.CreateContext(tenant.Id))
+        {
+            seed.Channels.Add(channel);
+            await seed.SaveChangesAsync();
+        }
+        var conversationId = await ReceiveAsync(tenant, channel, "M1", "Bonjour");
+
+        var (service, db) = NewService(tenant.Id);
+        await using (db)
+        {
+            var result = await service.SendMessageAsync(conversationId, "Réponse");
+
+            Assert.False(result.Success);
+            Assert.Equal("Ce type de canal n'est pas pris en charge.", result.Error);
+        }
+        Assert.Empty(_connector.Sent);
     }
 }

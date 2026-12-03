@@ -37,7 +37,7 @@ public sealed class WuzapiWebhookHandler(
         //    (lecture seule, canal authentifié par signature), puis on fixe le tenant pour la suite.
         var channel = await db.Channels.IgnoreQueryFilters().AsNoTracking()
             .FirstOrDefaultAsync(c => c.Id == channelId, ct);
-        if (channel is null || channel.Type != ChannelType.WhatsAppUnofficial) return WebhookOutcome.NotFound;
+        if (channel is null || channel.Kind != ChannelKind.WhatsApp || channel.Provider != ChannelProvider.Wuzapi) return WebhookOutcome.NotFound;
         tenantContext.Set(channel.TenantId);
 
         var now = clock.GetUtcNow();
@@ -67,7 +67,7 @@ public sealed class WuzapiWebhookHandler(
     }
 
     private async Task<WebhookOutcome> StoreMessageAsync(Channel channel,
-        InboundChannelMessage message, DateTimeOffset now, CancellationToken ct)
+        InboundChannelEvent message, DateTimeOffset now, CancellationToken ct)
     {
         if (await ExistsAsync(channel.Id, message.ExternalMessageId, ct)) return WebhookOutcome.Duplicate;
 

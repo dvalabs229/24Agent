@@ -146,11 +146,11 @@ public sealed class InboundEventProcessor(
         }
     }
 
-    private static InboundChannelMessage? Deserialize(string payload)
+    private static InboundChannelEvent? Deserialize(string payload)
     {
         try
         {
-            return JsonSerializer.Deserialize<InboundChannelMessage>(payload);
+            return JsonSerializer.Deserialize<InboundChannelEvent>(payload);
         }
         catch (JsonException)
         {

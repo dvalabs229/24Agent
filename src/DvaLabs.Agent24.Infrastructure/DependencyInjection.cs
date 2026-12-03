@@ -53,7 +53,10 @@ public static class DependencyInjection
             http.BaseAddress = new Uri(wuzapi.BaseUrl.TrimEnd('/') + "/");
             http.Timeout = TimeSpan.FromSeconds(30);
         });
+        // Un connecteur et une fabrique par fournisseur ; le registre route par (type de canal, fournisseur).
         services.AddScoped<IChannelConnector, WuzapiChannelConnector>();
+        services.AddScoped<IChannelConnectorRegistry, ChannelConnectorRegistry>();
+        services.AddSingleton<IChannelFactory, WuzapiChannelFactory>();
         services.AddScoped<IChannelManagementService, ChannelManagementService>();
         services.AddScoped<IChannelSessionService, WuzapiChannelSessionService>();
         services.AddScoped<WuzapiWebhookHandler>();

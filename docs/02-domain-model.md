@@ -1,5 +1,7 @@
 # 02 — Modèle de domaine (MVP)
 
+> **Refonte (décembre 2026) :** le modèle de domaine cible est décrit dans `08-modele-de-domaine-v2.md` ; ce document décrit l'état avant refonte.
+
 Toutes les entités sauf `Tenant` héritent de `TenantEntity` (`TenantId` obligatoire).
 
 | Entité | Rôle | Champs clés |

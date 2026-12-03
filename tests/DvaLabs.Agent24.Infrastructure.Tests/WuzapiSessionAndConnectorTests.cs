@@ -19,7 +19,7 @@ public sealed class WuzapiChannelSessionServiceTests : IDisposable
     private async Task<(Tenant Tenant, Channel Channel)> SeedAsync(ChannelStatus status = ChannelStatus.Disconnected)
     {
         var tenant = await _db.SeedTenantAsync("A");
-        var channel = new Channel(tenant.Id, ChannelType.WhatsAppUnofficial, "Canal");
+        var channel = new Channel(tenant.Id, ChannelKind.WhatsApp, ChannelProvider.Wuzapi, "Canal");
         channel.SetExternalId(WuzapiInstanceKeys.InstanceName(channel.Id));
         channel.SetStatus(status);
         await using var db = _db.CreateContext(tenant.Id);
@@ -261,7 +261,7 @@ public sealed class WuzapiPairingCodeTests : IDisposable
     private async Task<(Tenant Tenant, Channel Channel)> SeedAsync()
     {
         var tenant = await _db.SeedTenantAsync("A");
-        var channel = new Channel(tenant.Id, ChannelType.WhatsAppUnofficial, "Canal");
+        var channel = new Channel(tenant.Id, ChannelKind.WhatsApp, ChannelProvider.Wuzapi, "Canal");
         channel.SetExternalId(WuzapiInstanceKeys.InstanceName(channel.Id));
         await using var db = _db.CreateContext(tenant.Id);
         db.Channels.Add(channel);
@@ -455,7 +455,7 @@ public class WuzapiChannelConnectorTests
         return (connector, handler);
     }
 
-    private static OutboundChannelMessage Message(string text = "Bonjour !") =>
+    private static OutboundContent Message(string text = "Bonjour !") =>
         new("a24-canal", "22961000000@s.whatsapp.net", text);
 
     [Fact]
@@ -463,7 +463,7 @@ public class WuzapiChannelConnectorTests
     {
         var (connector, handler) = Build();
 
-        var result = await connector.SendTextAsync(Message());
+        var result = await connector.SendAsync(Message());
 
         Assert.True(result.Success);
         Assert.Equal("ABC123", result.ExternalMessageId);
@@ -479,7 +479,7 @@ public class WuzapiChannelConnectorTests
     {
         var (connector, handler) = Build(o => { o.TypingDelayBaseMs = 5; o.TypingDelayMaxMs = 10; });
 
-        var result = await connector.SendTextAsync(Message());
+        var result = await connector.SendAsync(Message());
 
         Assert.True(result.Success);
         Assert.Equal(["/chat/presence", "/chat/send/text"], handler.Requests.Select(r => r.Path).ToList());
@@ -490,8 +490,8 @@ public class WuzapiChannelConnectorTests
     {
         var (connector, handler) = Build(o => o.MaxSendsPerMinute = 1);
 
-        var first = await connector.SendTextAsync(Message("un"));
-        var second = await connector.SendTextAsync(Message("deux"));
+        var first = await connector.SendAsync(Message("un"));
+        var second = await connector.SendAsync(Message("deux"));
 
         Assert.True(first.Success);
         Assert.False(second.Success);
@@ -504,7 +504,7 @@ public class WuzapiChannelConnectorTests
         var handler = new FakeWuzapiHandler().On("POST /chat/send/text", HttpStatusCode.InternalServerError, WuzapiTestSupport.Error(500, "no session"));
         var (connector, _) = Build(handler: handler);
 
-        var result = await connector.SendTextAsync(Message());
+        var result = await connector.SendAsync(Message());
 
         Assert.False(result.Success);
         Assert.Equal("no session", result.Error);
@@ -515,7 +515,7 @@ public class WuzapiChannelConnectorTests
     {
         var (connector, _) = Build(handler: new FakeWuzapiHandler { Unreachable = true });
 
-        var result = await connector.SendTextAsync(Message());
+        var result = await connector.SendAsync(Message());
 
         Assert.False(result.Success);
     }
@@ -527,7 +527,7 @@ public class WuzapiChannelConnectorTests
     {
         var (connector, handler) = Build();
 
-        var result = await connector.SendTextAsync(Message(text));
+        var result = await connector.SendAsync(Message(text));
 
         Assert.False(result.Success);
         Assert.Empty(handler.Requests);

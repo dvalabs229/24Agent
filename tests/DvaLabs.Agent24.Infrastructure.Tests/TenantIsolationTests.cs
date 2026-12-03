@@ -13,7 +13,7 @@ public sealed class TenantIsolationTests : IDisposable
     private async Task AddChannelAsync(Guid tenantId, string name)
     {
         await using var db = _db.CreateContext(tenantId);
-        db.Channels.Add(new Channel(tenantId, ChannelType.WhatsAppUnofficial, name));
+        db.Channels.Add(new Channel(tenantId, ChannelKind.WhatsApp, ChannelProvider.Wuzapi, name));
         await db.SaveChangesAsync();
     }
 
@@ -50,7 +50,7 @@ public sealed class TenantIsolationTests : IDisposable
         var b = await _db.SeedTenantAsync("B");
 
         await using var db = _db.CreateContext(a.Id);
-        db.Channels.Add(new Channel(b.Id, ChannelType.WhatsAppUnofficial, "Intrus"));
+        db.Channels.Add(new Channel(b.Id, ChannelKind.WhatsApp, ChannelProvider.Wuzapi, "Intrus"));
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => db.SaveChangesAsync());
     }
@@ -61,7 +61,7 @@ public sealed class TenantIsolationTests : IDisposable
         var a = await _db.SeedTenantAsync("A");
 
         await using var db = _db.CreateContext(null);
-        db.Channels.Add(new Channel(a.Id, ChannelType.WhatsAppUnofficial, "Orphelin"));
+        db.Channels.Add(new Channel(a.Id, ChannelKind.WhatsApp, ChannelProvider.Wuzapi, "Orphelin"));
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => db.SaveChangesAsync());
     }

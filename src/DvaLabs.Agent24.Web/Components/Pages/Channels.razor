@@ -202,7 +202,7 @@
         {
             try
             {
-                var created = await ChannelService.CreateWhatsAppChannelAsync(newName, cts.Token);
+                var created = await ChannelService.CreateChannelAsync(ChannelKind.WhatsApp, ChannelProvider.Wuzapi, newName, cts.Token);
                 rows.Add(new Row { Id = created.Id, Name = created.DisplayName, Status = created.Status });
                 newName = string.Empty;
             }

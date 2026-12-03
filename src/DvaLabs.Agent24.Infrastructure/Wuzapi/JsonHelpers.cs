@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 
 namespace DvaLabs.Agent24.Infrastructure.Wuzapi;
@@ -23,6 +24,17 @@ internal static class JsonHelpers
     {
         var value = element.Prop(name);
         if (value is JsonElement v && v.ValueKind == JsonValueKind.String) return v.GetString();
+        return null;
+    }
+
+    /// <summary>Entier lu comme nombre JSON ou comme chaîne de chiffres (les entiers 64 bits de protobuf sont parfois sérialisés en chaîne).</summary>
+    public static long? Long(this JsonElement? element, string name)
+    {
+        var value = element.Prop(name);
+        if (value is not JsonElement v) return null;
+        if (v.ValueKind == JsonValueKind.Number && v.TryGetInt64(out var number)) return number;
+        if (v.ValueKind == JsonValueKind.String
+            && long.TryParse(v.GetString(), NumberStyles.None, CultureInfo.InvariantCulture, out var parsed)) return parsed;
         return null;
     }
 

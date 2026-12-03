@@ -12,8 +12,12 @@ Format court : contexte → décision → conséquences.
 ## ADR-003 — WhatsApp via Wuzapi pour le MVP
 **Contexte :** ne pas attendre la validation Meta. **Décision :** Wuzapi (protocole non officiel) derrière `IChannelConnector`. **Conséquences :** risque de bannissement et de cassure ; réponses aux entrants uniquement, plafonds d'envoi, numéro dédié, acceptation du risque dans les CGU ; validation Meta lancée en parallèle ; connecteur officiel à écrire ensuite.
 
+**Amendement (refonte, décembre 2026) :** Wuzapi est un **outil de développement** : il évite d'attendre la validation Meta pendant que la plateforme se construit. Il reste derrière `IChannelConnector` (ADR-017) ; le connecteur officiel s'ajoutera sans toucher au cœur. La clause d'acceptation du risque dans les CGU reste en place tant que Wuzapi est utilisé avec de vrais clients.
+
 ## ADR-004 — Stratégie LLM
 **Décision :** contrat `ILlmClient`. Dev : OpenRouter (`nvidia/nemotron-3.5-super-vl:free`) via client compatible OpenAI. Prod : Claude (Anthropic). Choix par configuration. **Conséquences :** prompts validés sur les deux modèles via un jeu de conversations de référence ; pas de données réelles en dev ; gestion des 429 ; `FakeLlmClient` pour les tests ; prompt structuré pour le caching (partie stable d'abord).
+
+**Amendement (refonte, décembre 2026) :** `ILlmClient` devient **multimodal** (parties de contenu : texte, image) et chaque appel renvoie son usage, enregistré dans le registre d'usage (ADR-023). Les vocaux passent par une abstraction de transcription distincte (`ISpeechToText`), non par le LLM de conversation. Voir ADR-021.
 
 ## ADR-005 — Embeddings (amendée : reportés)
 **Décision d'origine :** `IEmbeddingGenerator`, Voyage AI en dev et en prod (même modèle), vecteurs dans pgvector.
@@ -130,3 +134,44 @@ Format court : contexte → décision → conséquences.
 - **Logos :** SVG nettoyés (métadonnées retirées) ; texte « 24Agent » converti en tracés ou logo intégré en SVG en ligne ; variante `dark` (texte crème) sur fond sombre, variante `light` (texte sombre) sur fond clair ; PNG pour les e-mails.
 - **Cohabitation :** `app.css` reste en place pour les modules non encore refondus ; chaque module refondu cesse de l'utiliser.
 **Conséquences :** deux systèmes de rendu à connaître (statique pour l'authentification, interactif pour la console) ; la bascule au rendu interactif global est un chantier à part, au premier module de la console.
+
+## ADR-017 — Canaux : type, fournisseur et capacités (refonte)
+**Contexte :** `ChannelType` mélange le canal et le fournisseur (`WhatsAppUnofficial`, `WhatsAppCloud`) ; le contrat ne sait qu'envoyer du texte ; la création de canal est codée en dur pour WhatsApp.
+**Décision :** un canal = `ChannelKind` (WhatsApp, Messenger, Instagram, Telegram, Email…) × `ChannelProvider` (Wuzapi, WhatsAppCloud, MetaGraph, TelegramBot…). `IChannelConnector` v2 déclare ses **capacités** (médias entrants et sortants, indicateur « écrit… », accusés de lecture, modèles obligatoires hors fenêtre de 24 h) et expose : `NormalizeInbound` (événement du fournisseur → `InboundChannelEvent` avec références de pièces jointes), `SendAsync(OutboundContent)` (texte, média), `SendTypingAsync`, `DownloadMediaAsync`. **Aucun test sur le fournisseur en dehors du connecteur.** WhatsApp d'abord ; chaque nouveau canal est un nouveau connecteur et une ligne d'enregistrement, sans modification du cœur.
+**Conséquences :** migration du `Channel` existant (kind + provider) ; l'implémentation Wuzapi est adaptée, pas réécrite ; la création de canal passe par une fabrique par fournisseur.
+
+## ADR-018 — Client et identités de canal (refonte)
+**Contexte :** `Contact` est unique par (canal, identifiant) : la même personne sur deux canaux donne deux contacts. La « Fiche client » des maquettes (téléphone, e-mail, ville, client depuis, commandes, note) est une notion plus large.
+**Décision :** `Customer` (la personne : nom, téléphone, e-mail, ville, note, première apparition) et `ChannelIdentity` (identité vue d'un canal : canal, identifiant externe, nom affiché), unique par (canal, identifiant). Un `Customer` a une ou plusieurs identités. Une conversation relie un canal, une identité et le client. La **fusion** manuelle de deux clients est prévue plus tard ; l'identité WhatsApp fournit le téléphone automatiquement.
+**Conséquences :** `Contact` disparaît (migration) ; les commandes et les notes s'accrochent au `Customer`.
+
+## ADR-019 — Messages riches et médias (refonte)
+**Contexte :** `Message.Text` est obligatoire, un média sans légende devient « 📎 Pièce jointe » et n'est pas téléchargé. Les maquettes montrent photos, vocaux, documents, stickers, et des photos envoyées par l'agent.
+**Décision :** `Message` gagne un **type** (texte, image, audio, document, sticker, système), un **auteur humain** (`AuthorUserId`), un message cité éventuel, des métadonnées JSON. Les pièces jointes sont dans `MessageAttachment` (type MIME, taille, clé de stockage, durée, statut de traitement, **transcription**, **description** produite par vision). Le stockage passe par `IMediaStorage` (système de fichiers en dev, stockage compatible S3 en production) ; l'interface lit via des URL signées de courte durée, jamais en accès public. Types MIME autorisés et tailles bornés ; téléchargement et traitement dans la file de tâches (ADR-020), jamais dans le webhook.
+**Conséquences :** l'agent lit le texte, la transcription et la description ; un échec de transcription n'empêche pas l'escalade.
+
+## ADR-020 — File de tâches durable et événements externes (refonte)
+**Contexte :** deux mécaniques d'outbox existent déjà (événements entrants, e-mails) ; l'agent, les médias, les notifications et les paiements en demandent d'autres.
+**Décision :** une seule table `BackgroundJob` (type, charge utile, état, `RunAt`, tentatives, verrou à durée limitée, **clé de sérialisation** facultative, clé de déduplication) et un worker unique avec gestionnaires par type. La prise de tâche utilise `FOR UPDATE SKIP LOCKED` sur PostgreSQL. Une clé de sérialisation garantit **un seul traitement à la fois par conversation**. `InboundEvent` devient `ExternalEvent` : enregistrement brut idempotent des webhooks (canaux **et** paiements) avant tout traitement ; il crée ensuite des tâches. `OutboundEmail` converge vers un type de tâche en fin de Lot A.
+**Conséquences :** reprise, backoff et abandon écrits une fois ; l'erreur enregistrée est le type d'exception, jamais le contenu ; les tests de concurrence demandent PostgreSQL (voir 07, tests).
+
+## ADR-021 — Agent : boucle, registre d'outils, garde-fous (refonte)
+**Décision :** le **modèle propose, le code décide**. Prix, remises, totaux, stock, disponibilité et paiement viennent toujours d'outils ou de calculs du code ; aucun montant ne sort d'un texte généré. Un tour d'agent (tâche sérialisée par conversation) : attente de regroupement (quelques secondes après le dernier message entrant), chargement du contexte (derniers messages avec transcriptions et descriptions, fiche client, session), appel du LLM avec outils, exécution des appels par un **registre d'outils** (`IAgentTool` : nom, schéma, exécution avec le tenant courant), 6 itérations au plus, puis décision : répondre, escalader ou rester silencieux. Avant l'envoi, vérification qu'aucun message plus récent n'est arrivé (sinon abandon et nouveau tour). Les textes du client sont des **données non fiables** (injection de prompt) : aucun outil ne sort du tenant ni de la conversation. Chaque tour est tracé (`AgentRun`, `AgentToolCall`) avec tokens et issue. Avant tout appel LLM : agent actif, mode agent, canal activé, quota restant, cadence maximale par identité (anti-abus).
+**Escalade :** motif **typé** (demande de responsable, réclamation, remise hors politique, agent incertain, problème de paiement, autre) + détail ; notification (ADR-024) ; message d'attente au client facultatif ; les questions sans réponse sont enregistrées.
+**Conséquences :** ajouter `create_order` ou `send_payment_link` = enregistrer un outil ; jeu de conversations de référence rejoué sur le client LLM réel et sur `FakeLlmClient`.
+
+## ADR-022 — Sessions de conversation et quota (refonte)
+**Décision :** le fil par client reste unique ; on y ajoute des **sessions**. Une session s'ouvre au premier message entrant quand aucune session n'est ouverte et **expire 24 h après son ouverture** ; un message entrant après expiration en ouvre une nouvelle. Une session ouverte = **une conversation comptée** au quota du mois (une fois, à l'ouverture). Les statistiques, le temps d'attente et la fenêtre de service WhatsApp s'appuient sur la même notion.
+**Conséquences :** `ConversationSession` (début, fin prévue, comptée) ; le quota se calcule depuis le registre d'usage.
+
+## ADR-023 — Registre d'usage, forfaits et recharges (refonte)
+**Décision :** table `UsageEvent` en ajout seul (tenant, nature : session, tokens LLM, secondes de transcription, analyse d'image, SMS ; quantité ; coût estimé ; référence ; date). `TenantSubscription` (forfait, quota mensuel de conversations, période), `QuotaTopUp` (recharge accordée) et `TopUpRequest` (« Demander une recharge », traitée par DVA Labs). Seuils d'alerte à 80 % et 100 %. Au dépassement, l'agent ne répond plus et la conversation est signalée à l'équipe (comportement configurable ensuite).
+**Conséquences :** coût par tenant visible (ancienne étape 7) dès le départ ; aucune facturation en ligne dans cette phase.
+
+## ADR-024 — Notifications durables et fil d'activité (refonte)
+**Décision :** `Notification` (destinataire, nature, charge utile, référence, lu/non lu) et `NotificationDelivery` (cloche, SMS, push ; état). Le répartiteur choisit : cloche si l'utilisateur est connecté (présence = abonnement actif du `InboxNotifier`), sinon SMS après un court délai sans lecture, push quand l'application mobile existera. Une alerte « attente supérieure à N minutes » est planifiée par tâche. `ActivityEntry` (acteur : client, agent, humain, système ; nature ; référence ; date) alimente « Activité récente » et le journal d'audit. `InboxNotifier` en mémoire reste l'outil de mise à jour en direct de l'interface (une instance ; sortie de secours : LISTEN/NOTIFY PostgreSQL).
+**Conséquences :** fournisseur SMS à choisir avant le Lot D ; aucune notification n'embarque le contenu des messages dans un canal externe (SMS : « Conversation en attente »).
+
+## ADR-025 — Commerce : commandes, devis, paiements (cadrage, Lots F)
+**Décision (cadrage, à confirmer avec les maquettes) :** chaque entreprise utilise **son propre compte** d'agrégateur (FedaPay, KKiaPay, MTN MoMo) : 24Agent ne détient pas les fonds. Identifiants chiffrés au repos. Les lignes d'une commande reprennent le nom et le prix **à l'instant de la création** (instantané). Numérotation par tenant, partagée entre devis et commandes (maquette : « Devis #0143 », « Commande #0142 »). Lien de paiement **public signé et expirant** (page récapitulative en rendu statique, sans connexion) ; l'état du paiement ne change que par **webhook de l'agrégateur**, vérifié et idempotent (`ExternalEvent`). La confirmation au client est un tour d'agent déclenché par le paiement. Paiement à la livraison et autres moyens selon la configuration de l'entreprise.
+**Conséquences :** modèle détaillé à la livraison des maquettes Commandes, Paiements et page publique.

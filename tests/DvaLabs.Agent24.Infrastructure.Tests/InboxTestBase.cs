@@ -34,7 +34,7 @@ public abstract class InboxTestBase : IDisposable
 
     protected async Task<Channel> SeedChannelAsync(Tenant tenant)
     {
-        var channel = new Channel(tenant.Id, ChannelType.WhatsAppUnofficial, "Canal");
+        var channel = new Channel(tenant.Id, ChannelKind.WhatsApp, ChannelProvider.Wuzapi, "Canal");
         channel.SetExternalId(WuzapiInstanceKeys.InstanceName(channel.Id));
         await using var db = Database.CreateContext(tenant.Id);
         db.Channels.Add(channel);
@@ -45,7 +45,7 @@ public abstract class InboxTestBase : IDisposable
     protected async Task<InboundEvent> QueueEventAsync(Tenant tenant, Channel channel, string externalMessageId,
         string text, string sender = Phone1, string? name = "Awa", DateTimeOffset? at = null)
     {
-        var message = new InboundChannelMessage(channel.ExternalId!, sender, name, externalMessageId, text, at ?? T0);
+        var message = new InboundChannelEvent(channel.ExternalId!, sender, name, externalMessageId, text, at ?? T0);
         return await QueueRawEventAsync(tenant, channel, externalMessageId, JsonSerializer.Serialize(message));
     }
 

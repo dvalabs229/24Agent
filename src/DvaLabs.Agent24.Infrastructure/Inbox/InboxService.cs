@@ -10,7 +10,7 @@ namespace DvaLabs.Agent24.Infrastructure.Inbox;
 public sealed class InboxService(
     AppDbContext db,
     ITenantContext tenant,
-    IEnumerable<IChannelConnector> connectors,
+    IChannelConnectorRegistry connectors,
     IInboxNotifier notifier,
     TimeProvider clock,
     ILogger<InboxService> logger) : IInboxService
@@ -124,8 +124,8 @@ public sealed class InboxService(
         var contact = await db.Contacts.FirstOrDefaultAsync(c => c.Id == conversation.ContactId, ct);
         if (channel?.ExternalId is null || contact is null) return Fail("Canal ou contact introuvable.");
 
-        var connector = connectors.FirstOrDefault(c => c.Type == channel.Type);
-        if (connector is null) return Fail("Ce type de canal n'est pas pris en charge.");
+        if (!connectors.TryResolve(channel.Kind, channel.Provider, out var connector))
+            return Fail("Ce type de canal n'est pas pris en charge.");
 
         var now = clock.GetUtcNow();
         var message = new Message(tenantId, conversation.Id, MessageDirection.Outbound, MessageSender.Human, body);
@@ -139,8 +139,8 @@ public sealed class InboxService(
 
         // L'envoi et son enregistrement ne sont pas annulés si l'utilisateur quitte la page : sinon le message
         // resterait « en attente » alors qu'il est peut-être parti.
-        var result = await connector.SendTextAsync(
-            new OutboundChannelMessage(channel.ExternalId, contact.ExternalId, body), CancellationToken.None);
+        var result = await connector.SendAsync(
+            new OutboundContent(channel.ExternalId, contact.ExternalId, body), CancellationToken.None);
 
         if (result.Success) message.MarkSent(result.ExternalMessageId);
         else message.MarkFailed();

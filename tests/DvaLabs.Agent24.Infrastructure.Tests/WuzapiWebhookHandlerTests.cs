@@ -29,7 +29,7 @@ public sealed class WuzapiWebhookHandlerTests : IDisposable
 
     private async Task<Channel> SeedChannelAsync(Tenant tenant, ChannelStatus status = ChannelStatus.Connected)
     {
-        var channel = new Channel(tenant.Id, ChannelType.WhatsAppUnofficial, "Canal");
+        var channel = new Channel(tenant.Id, ChannelKind.WhatsApp, ChannelProvider.Wuzapi, "Canal");
         channel.SetExternalId(WuzapiInstanceKeys.InstanceName(channel.Id));
         channel.SetStatus(status);
         await using var db = _db.CreateContext(tenant.Id);
@@ -201,5 +201,45 @@ public sealed class WuzapiWebhookHandlerTests : IDisposable
         Assert.Equal(WebhookOutcome.Accepted, outcome);
         await using var read = _db.CreateContext(tenant.Id);
         Assert.Equal(after, (await read.Channels.SingleAsync()).Status);
+    }
+
+    [Fact]
+    public async Task A_channel_of_another_provider_is_not_served_by_the_wuzapi_webhook()
+    {
+        var tenant = await _db.SeedTenantAsync("A");
+        var channel = new Channel(tenant.Id, ChannelKind.WhatsApp, ChannelProvider.WhatsAppCloud, "Officiel");
+        channel.SetExternalId(WuzapiInstanceKeys.InstanceName(channel.Id));
+        await using (var db = _db.CreateContext(tenant.Id))
+        {
+            db.Channels.Add(channel);
+            await db.SaveChangesAsync();
+        }
+
+        var outcome = await SendAsync(channel.Id, MessageJson("3EB09", "Bonjour"));
+
+        Assert.Equal(WebhookOutcome.NotFound, outcome);
+        await using var read = _db.CreateContext(tenant.Id);
+        Assert.Empty(await read.InboundEvents.ToListAsync());
+    }
+
+    [Fact]
+    public async Task A_media_message_is_stored_with_its_attachment_references()
+    {
+        var tenant = await _db.SeedTenantAsync("A");
+        var channel = await SeedChannelAsync(tenant);
+        var json = "{\"type\":\"Message\",\"event\":{\"Info\":{\"ID\":\"3EB10\",\"Chat\":\"22961000000@s.whatsapp.net\","
+            + "\"IsFromMe\":false,\"IsGroup\":false,\"PushName\":\"Awa\",\"Timestamp\":\"2026-11-28T19:30:00+01:00\"},"
+            + "\"Message\":{\"imageMessage\":{\"URL\":\"https://mmg.whatsapp.net/o1/x\",\"mimetype\":\"image/jpeg\","
+            + "\"caption\":\"Photo\",\"fileLength\":100,\"directPath\":\"/o1/x\",\"mediaKey\":\"S0VZ\"}}}}";
+
+        var outcome = await SendAsync(channel.Id, json);
+
+        Assert.Equal(WebhookOutcome.Accepted, outcome);
+        await using var read = _db.CreateContext(tenant.Id);
+        var stored = Assert.Single(await read.InboundEvents.ToListAsync());
+        var message = System.Text.Json.JsonSerializer.Deserialize<DvaLabs.Agent24.Application.Abstractions.InboundChannelEvent>(stored.Payload)!;
+        Assert.Equal("Photo", message.Text);
+        Assert.Equal(MessageKind.Image, message.Kind);
+        Assert.Equal("image/jpeg", Assert.Single(message.Attachments).MimeType);
     }
 }

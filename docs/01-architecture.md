@@ -1,5 +1,7 @@
 # 01 — Architecture
 
+> **Refonte (décembre 2026) :** l'architecture cible est décrite dans `07-architecture-cible.md` ; ce document décrit l'état avant refonte.
+
 > Statut : MVP. Document vivant, à mettre à jour à chaque décision structurante (voir `04-decisions.md`).
 
 ## Principes

@@ -1,6 +1,13 @@
 namespace DvaLabs.Agent24.Domain;
 
-public enum ChannelType { WhatsAppUnofficial = 1, WhatsAppCloud = 2 }
+/// <summary>Le canal de messagerie vu par le client (ADR-017). Valeurs persistées : ne jamais les renuméroter.</summary>
+public enum ChannelKind { WhatsApp = 1, Messenger = 2, Instagram = 3, Telegram = 4, Email = 5 }
+
+/// <summary>Le fournisseur technique qui porte un canal (ADR-017). Valeurs persistées : ne jamais les renuméroter.</summary>
+public enum ChannelProvider { Wuzapi = 1, WhatsAppCloud = 2, MetaGraph = 3, TelegramBot = 4, Smtp = 5 }
+
+/// <summary>Nature d'un message ou d'une pièce jointe (docs/08). Introduit ici pour le contrat des connecteurs ; LA-3 le réutilise.</summary>
+public enum MessageKind { Text = 0, Image = 1, Audio = 2, Document = 3, Sticker = 4, System = 5 }
 
 public enum ChannelStatus { Disconnected = 0, Pairing = 1, Connected = 2 }
 

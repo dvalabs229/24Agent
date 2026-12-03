@@ -10,7 +10,8 @@ public interface IChannelManagementService
     Task<IReadOnlyList<ChannelSummary>> ListAsync(CancellationToken ct = default);
 
     /// <exception cref="ArgumentException">Nom vide ou trop long.</exception>
-    Task<ChannelSummary> CreateWhatsAppChannelAsync(string displayName, CancellationToken ct = default);
+    /// <exception cref="NotSupportedException">Aucune fabrique n'existe pour ce couple type de canal / fournisseur.</exception>
+    Task<ChannelSummary> CreateChannelAsync(ChannelKind kind, ChannelProvider provider, string displayName, CancellationToken ct = default);
 }
 
 /// <summary>État de la session côté fournisseur. <paramref name="QrCodeDataUri"/> n'est renseigné que pendant l'appairage.</summary>

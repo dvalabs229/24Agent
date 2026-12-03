@@ -2,12 +2,12 @@ using DvaLabs.Agent24.Application.Abstractions;
 using DvaLabs.Agent24.Domain;
 using DvaLabs.Agent24.Domain.Entities;
 using DvaLabs.Agent24.Infrastructure.Persistence;
-using DvaLabs.Agent24.Infrastructure.Wuzapi;
 using Microsoft.EntityFrameworkCore;
 
 namespace DvaLabs.Agent24.Infrastructure.Channels;
 
-public sealed class ChannelManagementService(AppDbContext db, ITenantContext tenant) : IChannelManagementService
+public sealed class ChannelManagementService(AppDbContext db, ITenantContext tenant, IEnumerable<IChannelFactory> factories)
+    : IChannelManagementService
 {
     private const int MaxNameLength = 200;
 
@@ -20,7 +20,8 @@ public sealed class ChannelManagementService(AppDbContext db, ITenantContext ten
             .ToListAsync(ct);
     }
 
-    public async Task<ChannelSummary> CreateWhatsAppChannelAsync(string displayName, CancellationToken ct = default)
+    public async Task<ChannelSummary> CreateChannelAsync(ChannelKind kind, ChannelProvider provider, string displayName,
+        CancellationToken ct = default)
     {
         var tenantId = tenant.TenantId ?? throw new InvalidOperationException("Aucun tenant courant.");
 
@@ -28,8 +29,10 @@ public sealed class ChannelManagementService(AppDbContext db, ITenantContext ten
         if (name.Length > MaxNameLength)
             throw new ArgumentException($"Le nom ne doit pas dépasser {MaxNameLength} caractères.", nameof(displayName));
 
-        var channel = new Channel(tenantId, ChannelType.WhatsAppUnofficial, name); // lève si le nom est vide
-        channel.SetExternalId(WuzapiInstanceKeys.InstanceName(channel.Id));
+        var factory = factories.FirstOrDefault(f => f.Kind == kind && f.Provider == provider)
+            ?? throw new NotSupportedException($"Création de canal non prise en charge pour {kind}/{provider}.");
+
+        var channel = factory.Create(tenantId, name); // lève si le nom est vide
         db.Channels.Add(channel);
         await db.SaveChangesAsync(ct);
 
