@@ -23,25 +23,27 @@ public sealed class InboxService(
 
         var rows = await (
             from conversation in db.Conversations.AsNoTracking()
-            join contact in db.Contacts on conversation.ContactId equals contact.Id
+            join customer in db.Customers on conversation.CustomerId equals customer.Id
+            join identity in db.ChannelIdentities on conversation.IdentityId equals identity.Id
             join channel in db.Channels on conversation.ChannelId equals channel.Id
             orderby conversation.LastMessageAt descending
             select new
             {
                 conversation.Id,
-                contact.DisplayName,
-                contact.ExternalId,
+                CustomerName = customer.DisplayName,
+                IdentityName = identity.DisplayName,
+                identity.ExternalId,
                 conversation.LastMessagePreview,
                 conversation.LastMessageAt,
                 conversation.UnreadCount,
                 conversation.Mode,
-                conversation.NeedsAttention,
+                NeedsAttention = conversation.AttentionKind != null,
                 ChannelName = channel.DisplayName
             }).Take(take).ToListAsync(ct);
 
         return rows.Select(r => new ConversationListItem(
             r.Id,
-            ContactNaming.DisplayName(r.DisplayName, r.ExternalId),
+            ContactNaming.DisplayName(PickName(r.CustomerName, r.IdentityName), r.ExternalId),
             r.LastMessagePreview,
             r.LastMessageAt,
             r.UnreadCount,
@@ -54,17 +56,20 @@ public sealed class InboxService(
     {
         var row = await (
             from conversation in db.Conversations.AsNoTracking()
-            join contact in db.Contacts on conversation.ContactId equals contact.Id
+            join customer in db.Customers on conversation.CustomerId equals customer.Id
+            join identity in db.ChannelIdentities on conversation.IdentityId equals identity.Id
             join channel in db.Channels on conversation.ChannelId equals channel.Id
             where conversation.Id == conversationId
             select new
             {
                 conversation.Id,
-                contact.DisplayName,
-                contact.ExternalId,
+                CustomerName = customer.DisplayName,
+                CustomerPhone = customer.Phone,
+                IdentityName = identity.DisplayName,
+                identity.ExternalId,
                 ChannelName = channel.DisplayName,
                 conversation.Mode,
-                conversation.NeedsAttention,
+                NeedsAttention = conversation.AttentionKind != null,
                 conversation.AttentionReason,
                 conversation.UnreadCount
             }).FirstOrDefaultAsync(ct);
@@ -73,8 +78,8 @@ public sealed class InboxService(
             ? null
             : new ConversationDetail(
                 row.Id,
-                ContactNaming.DisplayName(row.DisplayName, row.ExternalId),
-                ContactNaming.Phone(row.ExternalId),
+                ContactNaming.DisplayName(PickName(row.CustomerName, row.IdentityName), row.ExternalId),
+                row.CustomerPhone ?? ContactNaming.Phone(row.ExternalId),
                 row.ChannelName,
                 row.Mode,
                 row.NeedsAttention,
@@ -121,8 +126,8 @@ public sealed class InboxService(
         if (conversation is null) return Fail("Conversation introuvable.");
 
         var channel = await db.Channels.FirstOrDefaultAsync(c => c.Id == conversation.ChannelId, ct);
-        var contact = await db.Contacts.FirstOrDefaultAsync(c => c.Id == conversation.ContactId, ct);
-        if (channel?.ExternalId is null || contact is null) return Fail("Canal ou contact introuvable.");
+        var identity = await db.ChannelIdentities.FirstOrDefaultAsync(i => i.Id == conversation.IdentityId, ct);
+        if (channel?.ExternalId is null || identity is null) return Fail("Canal ou contact introuvable.");
 
         if (!connectors.TryResolve(channel.Kind, channel.Provider, out var connector))
             return Fail("Ce type de canal n'est pas pris en charge.");
@@ -140,7 +145,7 @@ public sealed class InboxService(
         // L'envoi et son enregistrement ne sont pas annulés si l'utilisateur quitte la page : sinon le message
         // resterait « en attente » alors qu'il est peut-être parti.
         var result = await connector.SendAsync(
-            new OutboundContent(channel.ExternalId, contact.ExternalId, body), CancellationToken.None);
+            new OutboundContent(channel.ExternalId, identity.ExternalId, body), CancellationToken.None);
 
         if (result.Success) message.MarkSent(result.ExternalMessageId);
         else message.MarkFailed();
@@ -157,6 +162,10 @@ public sealed class InboxService(
     }
 
     private static SendMessageResult Fail(string error) => new(false, error, null);
+
+    /// <summary>Le nom du client (éventuellement corrigé par le responsable) prime sur le nom affiché par le canal.</summary>
+    private static string? PickName(string? customerName, string? identityName) =>
+        !string.IsNullOrWhiteSpace(customerName) ? customerName : identityName;
 
     private static MessageView ToView(Message m) => new(m.Id, m.Direction, m.Sender, m.Text, m.CreatedAt, m.Status);
 }

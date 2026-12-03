@@ -11,7 +11,7 @@ namespace DvaLabs.Agent24.Infrastructure.Inbox;
 
 public enum ProcessOutcome
 {
-    /// <summary>Contact, conversation et message créés ; événement marqué traité.</summary>
+    /// <summary>Client, identité, conversation et message créés ; événement marqué traité.</summary>
     Processed,
     /// <summary>Déjà traité (ou disparu) : rien à faire.</summary>
     Skipped,
@@ -22,7 +22,7 @@ public enum ProcessOutcome
 }
 
 /// <summary>
-/// Transforme un événement entrant (outbox) en Contact + Conversation + Message, en une seule transaction.
+/// Transforme un événement entrant (outbox) en Client + Identité de canal + Conversation + Message, en une seule transaction.
 /// Une instance par événement (scope dédié) : le tenant est fixé ici, jamais hérité d'un autre traitement.
 /// </summary>
 public sealed class InboundEventProcessor(
@@ -86,23 +86,34 @@ public sealed class InboundEventProcessor(
         var name = Truncate(message.SenderDisplayName?.Trim(), MaxNameLength);
         if (string.IsNullOrEmpty(name)) name = null;
 
-        var contact = await db.Contacts.FirstOrDefaultAsync(
-            c => c.ChannelId == channel.Id && c.ExternalId == message.SenderExternalId, ct);
-        if (contact is null)
+        var identity = await db.ChannelIdentities.FirstOrDefaultAsync(
+            i => i.ChannelId == channel.Id && i.ExternalId == message.SenderExternalId, ct);
+        Customer customer;
+        if (identity is null)
         {
-            contact = new Contact(tenantId, channel.Id, message.SenderExternalId, name);
-            db.Contacts.Add(contact);
+            // Première apparition : un client et son identité. Le numéro n'est repris de l'identifiant que s'il est acceptable.
+            var phone = ContactNaming.Phone(message.SenderExternalId);
+            customer = new Customer(tenantId, name, Customer.IsValidPhone(phone) ? phone : null, firstSeenAt: message.ReceivedAt);
+            identity = new ChannelIdentity(tenantId, channel.Id, customer.Id, message.SenderExternalId, name);
+            db.Customers.Add(customer);
+            db.ChannelIdentities.Add(identity);
         }
-        else if (name is not null && contact.DisplayName != name)
+        else
         {
-            contact.Rename(name);
+            customer = await db.Customers.FirstAsync(c => c.Id == identity.CustomerId, ct);
+            if (name is not null && identity.DisplayName != name)
+            {
+                // Le nom du client suit celui du canal tant que le responsable ne l'a pas modifié à la main.
+                if (customer.DisplayName is null || customer.DisplayName == identity.DisplayName)
+                    customer.Rename(name);
+                identity.Rename(name);
+            }
         }
 
-        var conversation = await db.Conversations.FirstOrDefaultAsync(
-            c => c.ChannelId == channel.Id && c.ContactId == contact.Id, ct);
+        var conversation = await db.Conversations.FirstOrDefaultAsync(c => c.IdentityId == identity.Id, ct);
         if (conversation is null)
         {
-            conversation = new Conversation(tenantId, channel.Id, contact.Id);
+            conversation = new Conversation(tenantId, channel.Id, identity.Id, customer.Id);
             db.Conversations.Add(conversation);
         }
 

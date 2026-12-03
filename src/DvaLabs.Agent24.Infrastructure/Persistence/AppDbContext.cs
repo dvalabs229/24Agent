@@ -25,7 +25,8 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRo
 
     public DbSet<Tenant> Tenants => Set<Tenant>();
     public DbSet<Channel> Channels => Set<Channel>();
-    public DbSet<Contact> Contacts => Set<Contact>();
+    public DbSet<Customer> Customers => Set<Customer>();
+    public DbSet<ChannelIdentity> ChannelIdentities => Set<ChannelIdentity>();
     public DbSet<Conversation> Conversations => Set<Conversation>();
     public DbSet<Message> Messages => Set<Message>();
     public DbSet<CatalogItem> CatalogItems => Set<CatalogItem>();
@@ -67,21 +68,36 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRo
             e.Property(x => x.ExternalId).HasMaxLength(200);
         });
 
-        builder.Entity<Contact>(e =>
+        builder.Entity<Customer>(e =>
         {
-            e.Property(x => x.ExternalId).HasMaxLength(100).IsRequired();
-            e.Property(x => x.DisplayName).HasMaxLength(200);
+            e.Property(x => x.DisplayName).HasMaxLength(Customer.DisplayNameMaxLength);
+            e.Property(x => x.Phone).HasMaxLength(Customer.PhoneMaxLength);
+            e.Property(x => x.Email).HasMaxLength(Customer.EmailMaxLength);
+            e.Property(x => x.City).HasMaxLength(Customer.CityMaxLength);
+            e.Property(x => x.Note).HasMaxLength(Customer.NoteMaxLength);
+            // Recherche d'un client par téléphone (rapprochement d'identités, fusion). Non unique : un numéro peut être partagé.
+            e.HasIndex(x => new { x.TenantId, x.Phone });
+        });
+
+        builder.Entity<ChannelIdentity>(e =>
+        {
+            e.Property(x => x.ExternalId).HasMaxLength(ChannelIdentity.ExternalIdMaxLength).IsRequired();
+            e.Property(x => x.DisplayName).HasMaxLength(ChannelIdentity.DisplayNameMaxLength);
             e.HasOne<Channel>().WithMany().HasForeignKey(x => x.ChannelId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Customer>().WithMany().HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.Restrict);
+            // Une identité n'existe qu'une fois par canal (ADR-018) : c'est la clé de rapprochement des messages entrants.
             e.HasIndex(x => new { x.ChannelId, x.ExternalId }).IsUnique();
         });
 
         builder.Entity<Conversation>(e =>
         {
-            e.Property(x => x.AttentionReason).HasMaxLength(500);
+            e.Property(x => x.AttentionReason).HasMaxLength(Conversation.AttentionReasonMaxLength);
             e.Property(x => x.LastMessagePreview).HasMaxLength(200);
             e.HasOne<Channel>().WithMany().HasForeignKey(x => x.ChannelId).OnDelete(DeleteBehavior.Restrict);
-            e.HasOne<Contact>().WithMany().HasForeignKey(x => x.ContactId).OnDelete(DeleteBehavior.Restrict);
-            e.HasIndex(x => new { x.ChannelId, x.ContactId }).IsUnique();
+            e.HasOne<ChannelIdentity>().WithMany().HasForeignKey(x => x.IdentityId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Customer>().WithMany().HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.Restrict);
+            // Un seul fil par identité de canal (docs/08).
+            e.HasIndex(x => x.IdentityId).IsUnique();
             e.HasIndex(x => new { x.TenantId, x.LastMessageAt });
         });
 

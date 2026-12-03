@@ -8,7 +8,7 @@ namespace DvaLabs.Agent24.Infrastructure.Tests;
 public sealed class InboundEventProcessorTests : InboxTestBase
 {
     [Fact]
-    public async Task A_message_creates_contact_conversation_and_message()
+    public async Task A_message_creates_customer_identity_conversation_and_message()
     {
         var tenant = await Database.SeedTenantAsync("A");
         var channel = await SeedChannelAsync(tenant);
@@ -18,10 +18,17 @@ public sealed class InboundEventProcessorTests : InboxTestBase
 
         Assert.Equal(ProcessOutcome.Processed, outcome);
         await using var read = Database.CreateContext(tenant.Id);
-        var contact = await read.Contacts.SingleAsync();
-        Assert.Equal("Awa", contact.DisplayName);
-        Assert.Equal(Phone1, contact.ExternalId);
+        var identity = await read.ChannelIdentities.SingleAsync();
+        Assert.Equal("Awa", identity.DisplayName);
+        Assert.Equal(Phone1, identity.ExternalId);
+        var customer = await read.Customers.SingleAsync();
+        Assert.Equal("Awa", customer.DisplayName);
+        Assert.Equal("+22961000000", customer.Phone);
+        Assert.Equal(T0, customer.FirstSeenAt);
+        Assert.Equal(customer.Id, identity.CustomerId);
         var conversation = await read.Conversations.SingleAsync();
+        Assert.Equal(identity.Id, conversation.IdentityId);
+        Assert.Equal(customer.Id, conversation.CustomerId);
         Assert.Equal(1, conversation.UnreadCount);
         Assert.Equal("Bonjour, quels sont vos prix ?", conversation.LastMessagePreview);
         Assert.Equal(ConversationMode.Agent, conversation.Mode);
@@ -44,7 +51,8 @@ public sealed class InboundEventProcessorTests : InboxTestBase
 
         Assert.Equal(first, second);
         await using var read = Database.CreateContext(tenant.Id);
-        Assert.Equal(1, await read.Contacts.CountAsync());
+        Assert.Equal(1, await read.Customers.CountAsync());
+        Assert.Equal(1, await read.ChannelIdentities.CountAsync());
         Assert.Equal(2, await read.Messages.CountAsync());
         var conversation = await read.Conversations.SingleAsync();
         Assert.Equal(2, conversation.UnreadCount);
@@ -77,7 +85,7 @@ public sealed class InboundEventProcessorTests : InboxTestBase
     }
 
     [Fact]
-    public async Task A_new_push_name_updates_the_contact()
+    public async Task A_new_push_name_updates_the_identity_and_the_customer()
     {
         var tenant = await Database.SeedTenantAsync("A");
         var channel = await SeedChannelAsync(tenant);
@@ -86,7 +94,40 @@ public sealed class InboundEventProcessorTests : InboxTestBase
         await ReceiveAsync(tenant, channel, "MSG2", "Re", name: "Awa K.");
 
         await using var read = Database.CreateContext(tenant.Id);
-        Assert.Equal("Awa K.", (await read.Contacts.SingleAsync()).DisplayName);
+        Assert.Equal("Awa K.", (await read.ChannelIdentities.SingleAsync()).DisplayName);
+        Assert.Equal("Awa K.", (await read.Customers.SingleAsync()).DisplayName);
+    }
+
+    [Fact]
+    public async Task A_new_push_name_does_not_overwrite_a_name_edited_by_the_owner()
+    {
+        var tenant = await Database.SeedTenantAsync("A");
+        var channel = await SeedChannelAsync(tenant);
+        await ReceiveAsync(tenant, channel, "MSG1", "Bonjour", name: "Awa");
+        await using (var edit = Database.CreateContext(tenant.Id))
+        {
+            (await edit.Customers.SingleAsync()).Rename("Awa Koné (cliente fidèle)");
+            await edit.SaveChangesAsync();
+        }
+
+        await ReceiveAsync(tenant, channel, "MSG2", "Re", name: "Awa K.");
+
+        await using var read = Database.CreateContext(tenant.Id);
+        Assert.Equal("Awa K.", (await read.ChannelIdentities.SingleAsync()).DisplayName);
+        Assert.Equal("Awa Koné (cliente fidèle)", (await read.Customers.SingleAsync()).DisplayName);
+    }
+
+    [Fact]
+    public async Task A_sender_id_that_is_not_a_usable_phone_number_leaves_the_phone_empty()
+    {
+        var tenant = await Database.SeedTenantAsync("A");
+        var channel = await SeedChannelAsync(tenant);
+
+        // 3 chiffres : trop court pour un numéro, mais le message doit être traité quand même.
+        await ReceiveAsync(tenant, channel, "MSG1", "Bonjour", sender: "123@s.whatsapp.net", name: null);
+
+        await using var read = Database.CreateContext(tenant.Id);
+        Assert.Null((await read.Customers.SingleAsync()).Phone);
     }
 
     [Fact]
@@ -119,7 +160,8 @@ public sealed class InboundEventProcessorTests : InboxTestBase
         Assert.True(stored.IsProcessed);
         Assert.NotNull(stored.LastError);
         Assert.Equal(0, await read.Messages.CountAsync());
-        Assert.Equal(0, await read.Contacts.CountAsync());
+        Assert.Equal(0, await read.Customers.CountAsync());
+        Assert.Equal(0, await read.ChannelIdentities.CountAsync());
     }
 
     [Fact]

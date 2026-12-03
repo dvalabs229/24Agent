@@ -6,7 +6,7 @@ public class ConversationInboxTests
 {
     private static readonly DateTimeOffset T0 = new(2026, 11, 29, 10, 0, 0, TimeSpan.Zero);
 
-    private static Conversation New() => new(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+    private static Conversation New() => new(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
 
     [Fact]
     public void Inbound_message_sets_preview_date_and_unread()

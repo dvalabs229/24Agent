@@ -13,6 +13,18 @@ public enum ChannelStatus { Disconnected = 0, Pairing = 1, Connected = 2 }
 
 public enum ConversationMode { Agent = 0, Human = 1, Paused = 2 }
 
+/// <summary>Pourquoi une conversation réclame un humain (docs/08). Valeurs persistées : ne jamais les renuméroter. Absence de motif = pas d'attention requise.</summary>
+public enum AttentionKind
+{
+    HumanRequested = 1,
+    Complaint = 2,
+    OutOfPolicy = 3,
+    AgentUnsure = 4,
+    PaymentIssue = 5,
+    QuotaExceeded = 6,
+    Other = 7
+}
+
 public enum MessageDirection { Inbound = 0, Outbound = 1 }
 
 public enum MessageSender { Customer = 0, Agent = 1, Human = 2, System = 3 }

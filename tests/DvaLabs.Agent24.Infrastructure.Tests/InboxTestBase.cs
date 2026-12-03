@@ -77,7 +77,7 @@ public abstract class InboxTestBase : IDisposable
         Assert.Equal(ProcessOutcome.Processed, outcome);
 
         await using var read = Database.CreateContext(tenant.Id);
-        var contact = await read.Contacts.SingleAsync(c => c.ExternalId == sender);
-        return (await read.Conversations.SingleAsync(c => c.ContactId == contact.Id)).Id;
+        var identity = await read.ChannelIdentities.SingleAsync(i => i.ExternalId == sender);
+        return (await read.Conversations.SingleAsync(c => c.IdentityId == identity.Id)).Id;
     }
 }
