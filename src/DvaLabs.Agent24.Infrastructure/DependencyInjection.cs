@@ -5,6 +5,7 @@ using DvaLabs.Agent24.Infrastructure.Channels;
 using DvaLabs.Agent24.Infrastructure.Inbox;
 using DvaLabs.Agent24.Infrastructure.Jobs;
 using DvaLabs.Agent24.Infrastructure.Knowledge;
+using DvaLabs.Agent24.Infrastructure.Media;
 using DvaLabs.Agent24.Infrastructure.Mailing;
 using DvaLabs.Agent24.Infrastructure.Options;
 using DvaLabs.Agent24.Infrastructure.Persistence;
@@ -30,6 +31,10 @@ public static class DependencyInjection
         // Section « Auth » (secret des codes, purge) : contrôlée au démarrage, hors Development un secret manquant l'empêche.
         services.AddSingleton<IValidateOptions<AuthOptions>, AuthOptionsValidator>();
         services.AddOptions<AuthOptions>().Bind(configuration.GetSection(AuthOptions.SectionName)).ValidateOnStart();
+
+        // Médias (ADR-019, LA-3b) : racine, secret des URL signées et liste blanche contrôlés au démarrage (hors Development).
+        services.AddSingleton<IValidateOptions<MediaOptions>, MediaOptionsValidator>();
+        services.AddOptions<MediaOptions>().Bind(configuration.GetSection(MediaOptions.SectionName)).ValidateOnStart();
 
         var connectionString = configuration.GetConnectionString("Default");
         if (string.IsNullOrWhiteSpace(connectionString))
@@ -87,6 +92,10 @@ public static class DependencyInjection
         // s'ajoutent avec AddScoped<IJobHandler, ...> (LA-5 et suivants).
         services.AddScoped<IJobQueue, JobQueue>();
         services.AddHostedService<JobWorker>();
+
+        // Stockage des fichiers (système de fichiers) et jetons de lecture expirants. Sans état : singletons.
+        services.AddSingleton<IMediaStorage, LocalFileMediaStorage>();
+        services.AddSingleton<IMediaUrlSigner, MediaUrlSigner>();
 
         // Prochains zips : clients LLM / embeddings.
         return services;

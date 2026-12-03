@@ -6,4 +6,6 @@ obj/
 .idea/
 TestResults/
 appsettings.Development.local.json
+# Fichiers des médias en développement (Media:RootPath)
+App_Data/
 *.log

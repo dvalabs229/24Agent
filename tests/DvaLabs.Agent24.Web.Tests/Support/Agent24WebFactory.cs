@@ -29,8 +29,14 @@ public sealed class Agent24WebFactory : WebApplicationFactory<Program>
 
     public const string PublicBaseUrl = "https://app.test";
 
+    /// <summary>Secret de test des URL signées des médias (32 caractères minimum, exigé hors Development).</summary>
+    public const string MediaUrlSecret = "tests-only-media-secret-0123456789-abcdef";
+
     private readonly SqliteConnection _connection = new("DataSource=:memory:");
     private readonly CapturingLoggerProvider _logs = new();
+
+    // Racine des médias propre à cette fabrique (dans le répertoire temporaire du système : fichiers de test uniquement).
+    private readonly string _mediaRoot = Path.Combine(Path.GetTempPath(), "agent24-web-tests-media-" + Guid.NewGuid().ToString("N"));
 
     static Agent24WebFactory()
     {
@@ -45,6 +51,10 @@ public sealed class Agent24WebFactory : WebApplicationFactory<Program>
     {
         // Ouverte tout de suite et gardée : une base SQLite en mémoire disparaît avec sa dernière connexion.
         _connection.Open();
+
+        // Section « Media » : racine et secret sont obligatoires hors Development (contrôlés au démarrage).
+        Settings["Media:RootPath"] = _mediaRoot;
+        Settings["Media:UrlSecret"] = MediaUrlSecret;
     }
 
     public FakeEmailSender Emails { get; } = new();
