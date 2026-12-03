@@ -120,10 +120,13 @@ public sealed class InboundEventProcessor(
             db.Conversations.Add(conversation);
         }
 
-        // Média sans légende : on garde un message vide (l'interface l'indique), pas de téléchargement pour l'instant.
+        // Média sans légende : on garde un message vide (l'interface affiche une pastille), pas de téléchargement pour l'instant.
         var text = Truncate(message.Text, MaxTextLength) ?? string.Empty;
-        var chatMessage = new Message(tenantId, conversation.Id, MessageDirection.Inbound, MessageSender.Customer,
-            text, message.ExternalMessageId);
+        // Le type vient du connecteur ; toute autre valeur (charge utile ancienne ou inconnue) reste un texte.
+        // Les pièces jointes elles-mêmes seront créées par le pipeline d'ingestion (LA-5).
+        var chatMessage = message.Kind is MessageKind.Image or MessageKind.Audio or MessageKind.Document or MessageKind.Sticker
+            ? Message.InboundMedia(tenantId, conversation.Id, message.Kind, text, message.ExternalMessageId)
+            : Message.InboundText(tenantId, conversation.Id, text, message.ExternalMessageId);
         chatMessage.StampAt(message.ReceivedAt);
         db.Messages.Add(chatMessage);
 

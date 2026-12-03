@@ -29,6 +29,7 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRo
     public DbSet<ChannelIdentity> ChannelIdentities => Set<ChannelIdentity>();
     public DbSet<Conversation> Conversations => Set<Conversation>();
     public DbSet<Message> Messages => Set<Message>();
+    public DbSet<MessageAttachment> MessageAttachments => Set<MessageAttachment>();
     public DbSet<CatalogItem> CatalogItems => Set<CatalogItem>();
     public DbSet<InboundEvent> InboundEvents => Set<InboundEvent>();
     /// <summary>File de tâches durable (ADR-020) : non tenant (lue par le worker avant de fixer le tenant), donc sans filtre de requête.</summary>
@@ -105,12 +106,25 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRo
 
         builder.Entity<Message>(e =>
         {
-            e.Property(x => x.Text).HasMaxLength(8000).IsRequired();
+            e.Property(x => x.Text).HasMaxLength(Message.TextMaxLength).IsRequired();
             e.Property(x => x.ExternalMessageId).HasMaxLength(200);
+            // JSON stocké en texte brut (pas de jsonb : jamais interrogé côté base, et SQLite des tests n'en a pas).
+            e.Property(x => x.MetadataJson);
             e.HasOne<Conversation>().WithMany().HasForeignKey(x => x.ConversationId).OnDelete(DeleteBehavior.Restrict);
+            // Message cité : même table. Restrict, comme partout ; l'appartenance à la même conversation est vérifiée par le service.
+            e.HasOne<Message>().WithMany().HasForeignKey(x => x.ReplyToMessageId).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(x => new { x.ConversationId, x.CreatedAt });
             // Un message du canal n'existe qu'une fois par conversation (les NULL ne se comparent pas : messages sans identifiant autorisés).
             e.HasIndex(x => new { x.ConversationId, x.ExternalMessageId }).IsUnique();
+        });
+
+        builder.Entity<MessageAttachment>(e =>
+        {
+            e.Property(x => x.MimeType).HasMaxLength(MessageAttachment.MimeTypeMaxLength).IsRequired();
+            e.Property(x => x.StorageKey).HasMaxLength(MessageAttachment.StorageKeyMaxLength);
+            e.Property(x => x.FileName).HasMaxLength(MessageAttachment.FileNameMaxLength);
+            e.Property(x => x.Description).HasMaxLength(MessageAttachment.DescriptionMaxLength);
+            e.HasOne<Message>().WithMany().HasForeignKey(x => x.MessageId).OnDelete(DeleteBehavior.Restrict);
         });
 
         builder.Entity<InboundEvent>(e =>

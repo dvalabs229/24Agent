@@ -102,7 +102,20 @@ public sealed class InboxService(
             .ToListAsync(ct);
 
         rows.Reverse();
-        return rows.Select(ToView).ToList();
+
+        // Une seule requête pour les pièces jointes de la page (pas une par message) ; le filtre de tenant s'applique.
+        var ids = rows.Select(m => m.Id).ToList();
+        var attachments = ids.Count == 0
+            ? new Dictionary<Guid, List<MessageAttachmentView>>()
+            : (await db.MessageAttachments.AsNoTracking()
+                    .Where(a => ids.Contains(a.MessageId))
+                    .OrderBy(a => a.CreatedAt).ThenBy(a => a.Id)
+                    .Select(a => new { a.MessageId, a.Id, a.Kind, a.DurationSeconds })
+                    .ToListAsync(ct))
+                .GroupBy(a => a.MessageId)
+                .ToDictionary(g => g.Key, g => g.Select(a => new MessageAttachmentView(a.Id, a.Kind, a.DurationSeconds)).ToList());
+
+        return rows.Select(m => ToView(m, attachments.TryGetValue(m.Id, out var list) ? list : [])).ToList();
     }
 
     public async Task MarkReadAsync(Guid conversationId, CancellationToken ct = default)
@@ -136,7 +149,8 @@ public sealed class InboxService(
             return Fail("Ce type de canal n'est pas pris en charge.");
 
         var now = clock.GetUtcNow();
-        var message = new Message(tenantId, conversation.Id, MessageDirection.Outbound, MessageSender.Human, body);
+        // Auteur non renseigné : la console ne transmet pas encore le responsable connecté à ce service.
+        var message = Message.SentByHuman(tenantId, conversation.Id, authorUserId: null, MessageKind.Text, body);
         message.StampAt(now);
         db.Messages.Add(message);
 
@@ -160,8 +174,8 @@ public sealed class InboxService(
         await notifier.PublishAsync(tenantId, new InboxEvent(conversation.Id, InboxEventKind.MessageSent));
 
         return result.Success
-            ? new SendMessageResult(true, null, ToView(message))
-            : new SendMessageResult(false, string.IsNullOrWhiteSpace(result.Error) ? "L'envoi a échoué." : result.Error, ToView(message));
+            ? new SendMessageResult(true, null, ToView(message, []))
+            : new SendMessageResult(false, string.IsNullOrWhiteSpace(result.Error) ? "L'envoi a échoué." : result.Error, ToView(message, []));
     }
 
     private static SendMessageResult Fail(string error) => new(false, error, null);
@@ -174,5 +188,6 @@ public sealed class InboxService(
     private static string? ResolvePhone(string? customerPhone, ChannelKind kind, string externalId) =>
         !string.IsNullOrWhiteSpace(customerPhone) ? customerPhone : IdentityPhone.FromExternalId(kind, externalId);
 
-    private static MessageView ToView(Message m) => new(m.Id, m.Direction, m.Sender, m.Text, m.CreatedAt, m.Status);
+    private static MessageView ToView(Message m, IReadOnlyList<MessageAttachmentView> attachments) =>
+        new(m.Id, m.Direction, m.Sender, m.Text, m.CreatedAt, m.Status, m.Kind, attachments);
 }

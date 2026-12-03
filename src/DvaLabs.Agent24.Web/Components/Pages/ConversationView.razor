@@ -52,7 +52,7 @@ else
             <div class="bubble @(m.Direction == MessageDirection.Inbound ? "in" : "out")" @key="m.Id">
                 @if (m.Text.Length == 0)
                 {
-                    <em>Pièce jointe (non affichée pour l'instant)</em>
+                    <span class="media-chip">@MessageLabels.MediaChip(m)</span>
                 }
                 else
                 {

@@ -6,8 +6,11 @@ public enum ChannelKind { WhatsApp = 1, Messenger = 2, Instagram = 3, Telegram =
 /// <summary>Le fournisseur technique qui porte un canal (ADR-017). Valeurs persistées : ne jamais les renuméroter.</summary>
 public enum ChannelProvider { Wuzapi = 1, WhatsAppCloud = 2, MetaGraph = 3, TelegramBot = 4, Smtp = 5 }
 
-/// <summary>Nature d'un message ou d'une pièce jointe (docs/08). Introduit ici pour le contrat des connecteurs ; LA-3 le réutilise.</summary>
+/// <summary>Nature d'un message ou d'une pièce jointe (docs/08, ADR-019). Valeurs persistées : ne jamais les renuméroter.</summary>
 public enum MessageKind { Text = 0, Image = 1, Audio = 2, Document = 3, Sticker = 4, System = 5 }
+
+/// <summary>Traitement d'une pièce jointe (téléchargement, stockage, transcription…). Valeurs persistées : ne jamais les renuméroter.</summary>
+public enum AttachmentProcessingStatus { Pending = 0, Ready = 1, Failed = 2 }
 
 public enum ChannelStatus { Disconnected = 0, Pairing = 1, Connected = 2 }
 

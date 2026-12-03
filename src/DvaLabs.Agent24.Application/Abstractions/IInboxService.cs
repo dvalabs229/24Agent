@@ -22,13 +22,19 @@ public sealed record ConversationDetail(
     string? AttentionReason,
     int UnreadCount);
 
+/// <summary>Pièce jointe vue par l'interface : ni clé de stockage ni référence du fournisseur (elles ne sortent jamais du serveur).</summary>
+public sealed record MessageAttachmentView(Guid Id, MessageKind Kind, int? DurationSeconds);
+
+/// <summary><paramref name="Text"/> est le texte ou la légende, vide pour un média sans légende.</summary>
 public sealed record MessageView(
     Guid Id,
     MessageDirection Direction,
     MessageSender Sender,
     string Text,
     DateTimeOffset CreatedAt,
-    MessageStatus Status);
+    MessageStatus Status,
+    MessageKind Kind,
+    IReadOnlyList<MessageAttachmentView> Attachments);
 
 public sealed record SendMessageResult(bool Success, string? Error, MessageView? Message);
 
