@@ -76,7 +76,9 @@ public sealed class InboundEventProcessor(
         }
 
         var message = Deserialize(evt.Payload);
-        if (message is null || string.IsNullOrWhiteSpace(message.SenderExternalId))
+        // Un identifiant plus long que la colonne ne pourra jamais être enregistré : inutile de le rejouer.
+        if (message is null || string.IsNullOrWhiteSpace(message.SenderExternalId)
+            || message.SenderExternalId.Length > ChannelIdentity.ExternalIdMaxLength)
             return (await AbandonAsync(evt, "Contenu illisible.", now, ct), null);
 
         var channel = await db.Channels.FirstOrDefaultAsync(c => c.Id == evt.ChannelId, ct);
@@ -91,9 +93,10 @@ public sealed class InboundEventProcessor(
         Customer customer;
         if (identity is null)
         {
-            // Première apparition : un client et son identité. Le numéro n'est repris de l'identifiant que s'il est acceptable.
-            var phone = ContactNaming.Phone(message.SenderExternalId);
-            customer = new Customer(tenantId, name, Customer.IsValidPhone(phone) ? phone : null, firstSeenAt: message.ReceivedAt);
+            // Première apparition : un client et son identité. Le numéro vient de l'identifiant quand le canal en fournit un.
+            // Deux identités (deux canaux) donnent deux clients : le rapprochement par numéro sera une fusion explicite, plus tard.
+            var phone = IdentityPhone.FromExternalId(channel.Kind, message.SenderExternalId);
+            customer = new Customer(tenantId, name, phone, firstSeenAt: message.ReceivedAt);
             identity = new ChannelIdentity(tenantId, channel.Id, customer.Id, message.SenderExternalId, name);
             db.Customers.Add(customer);
             db.ChannelIdentities.Add(identity);

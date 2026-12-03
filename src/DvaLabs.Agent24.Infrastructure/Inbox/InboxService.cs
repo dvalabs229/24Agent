@@ -31,8 +31,10 @@ public sealed class InboxService(
             {
                 conversation.Id,
                 CustomerName = customer.DisplayName,
+                CustomerPhone = customer.Phone,
                 IdentityName = identity.DisplayName,
                 identity.ExternalId,
+                ChannelKind = channel.Kind,
                 conversation.LastMessagePreview,
                 conversation.LastMessageAt,
                 conversation.UnreadCount,
@@ -43,7 +45,7 @@ public sealed class InboxService(
 
         return rows.Select(r => new ConversationListItem(
             r.Id,
-            ContactNaming.DisplayName(PickName(r.CustomerName, r.IdentityName), r.ExternalId),
+            ContactNaming.DisplayName(PickName(r.CustomerName, r.IdentityName), ResolvePhone(r.CustomerPhone, r.ChannelKind, r.ExternalId)),
             r.LastMessagePreview,
             r.LastMessageAt,
             r.UnreadCount,
@@ -67,6 +69,7 @@ public sealed class InboxService(
                 CustomerPhone = customer.Phone,
                 IdentityName = identity.DisplayName,
                 identity.ExternalId,
+                ChannelKind = channel.Kind,
                 ChannelName = channel.DisplayName,
                 conversation.Mode,
                 NeedsAttention = conversation.AttentionKind != null,
@@ -78,8 +81,8 @@ public sealed class InboxService(
             ? null
             : new ConversationDetail(
                 row.Id,
-                ContactNaming.DisplayName(PickName(row.CustomerName, row.IdentityName), row.ExternalId),
-                row.CustomerPhone ?? ContactNaming.Phone(row.ExternalId),
+                ContactNaming.DisplayName(PickName(row.CustomerName, row.IdentityName), ResolvePhone(row.CustomerPhone, row.ChannelKind, row.ExternalId)),
+                ResolvePhone(row.CustomerPhone, row.ChannelKind, row.ExternalId),
                 row.ChannelName,
                 row.Mode,
                 row.NeedsAttention,
@@ -166,6 +169,10 @@ public sealed class InboxService(
     /// <summary>Le nom du client (éventuellement corrigé par le responsable) prime sur le nom affiché par le canal.</summary>
     private static string? PickName(string? customerName, string? identityName) =>
         !string.IsNullOrWhiteSpace(customerName) ? customerName : identityName;
+
+    /// <summary>Le téléphone du client (éventuellement corrigé par le responsable) prime ; sinon celui que l'identité permet de déduire.</summary>
+    private static string? ResolvePhone(string? customerPhone, ChannelKind kind, string externalId) =>
+        !string.IsNullOrWhiteSpace(customerPhone) ? customerPhone : IdentityPhone.FromExternalId(kind, externalId);
 
     private static MessageView ToView(Message m) => new(m.Id, m.Direction, m.Sender, m.Text, m.CreatedAt, m.Status);
 }

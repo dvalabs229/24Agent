@@ -1,5 +1,6 @@
 using DvaLabs.Agent24.Application.Abstractions;
 using DvaLabs.Agent24.Domain;
+using DvaLabs.Agent24.Domain.Entities;
 using DvaLabs.Agent24.Infrastructure.Inbox;
 using Microsoft.EntityFrameworkCore;
 
@@ -128,6 +129,83 @@ public sealed class InboundEventProcessorTests : InboxTestBase
 
         await using var read = Database.CreateContext(tenant.Id);
         Assert.Null((await read.Customers.SingleAsync()).Phone);
+    }
+
+    [Fact]
+    public async Task The_same_sender_on_the_same_channel_is_always_the_same_customer()
+    {
+        var tenant = await Database.SeedTenantAsync("A");
+        var channel = await SeedChannelAsync(tenant);
+
+        await ReceiveAsync(tenant, channel, "MSG1", "Bonjour", name: "Awa");
+        await ReceiveAsync(tenant, channel, "MSG2", "Re", name: "Awa");
+        await ReceiveAsync(tenant, channel, "MSG3", "Re re", name: null);
+
+        await using var read = Database.CreateContext(tenant.Id);
+        var customer = await read.Customers.SingleAsync();
+        var identity = await read.ChannelIdentities.SingleAsync();
+        var conversation = await read.Conversations.SingleAsync();
+        Assert.Equal(customer.Id, identity.CustomerId);
+        Assert.Equal(customer.Id, conversation.CustomerId);
+        Assert.Equal(identity.Id, conversation.IdentityId);
+        Assert.Equal(3, await read.Messages.CountAsync());
+    }
+
+    [Fact]
+    public async Task The_same_number_on_two_channels_gives_two_identities_and_one_customer_each()
+    {
+        var tenant = await Database.SeedTenantAsync("A");
+        var channel1 = await SeedChannelAsync(tenant);
+        var channel2 = await SeedChannelAsync(tenant);
+        var evt1 = await QueueEventAsync(tenant, channel1, "MSG1", "Bonjour");
+        var evt2 = await QueueEventAsync(tenant, channel2, "MSG1", "Bonjour");
+
+        Assert.Equal(ProcessOutcome.Processed, await ProcessAsync(tenant, evt1));
+        Assert.Equal(ProcessOutcome.Processed, await ProcessAsync(tenant, evt2));
+
+        // Pas de rapprochement automatique par numéro : la fusion de clients sera une action explicite, plus tard.
+        await using var read = Database.CreateContext(tenant.Id);
+        var identities = await read.ChannelIdentities.ToListAsync();
+        var customers = await read.Customers.ToListAsync();
+        var conversations = await read.Conversations.ToListAsync();
+        Assert.Equal(2, identities.Count);
+        Assert.Equal(2, customers.Count);
+        Assert.Equal(2, conversations.Count);
+        Assert.Equal(2, identities.Select(i => i.CustomerId).Distinct().Count());
+        Assert.Equal(2, conversations.Select(c => c.IdentityId).Distinct().Count());
+        Assert.All(customers, c => Assert.Equal("+22961000000", c.Phone));
+    }
+
+    [Fact]
+    public async Task A_sender_without_a_phone_number_still_gets_a_named_customer()
+    {
+        var tenant = await Database.SeedTenantAsync("A");
+        var channel = await SeedChannelAsync(tenant);
+
+        await ReceiveAsync(tenant, channel, "MSG1", "Bonjour", sender: "123456789@lid", name: "Awa");
+
+        await using var read = Database.CreateContext(tenant.Id);
+        var customer = await read.Customers.SingleAsync();
+        Assert.Null(customer.Phone);
+        Assert.Equal("Awa", customer.DisplayName);
+    }
+
+    [Fact]
+    public async Task A_sender_id_longer_than_the_column_is_abandoned_and_creates_nothing()
+    {
+        var tenant = await Database.SeedTenantAsync("A");
+        var channel = await SeedChannelAsync(tenant);
+        var sender = new string('1', ChannelIdentity.ExternalIdMaxLength + 1) + "@s.whatsapp.net";
+        var evt = await QueueEventAsync(tenant, channel, "MSG1", "Bonjour", sender);
+
+        var outcome = await ProcessAsync(tenant, evt);
+
+        Assert.Equal(ProcessOutcome.Abandoned, outcome);
+        await using var read = Database.CreateContext(tenant.Id);
+        Assert.True((await read.InboundEvents.SingleAsync()).IsProcessed);
+        Assert.Equal(0, await read.Customers.CountAsync());
+        Assert.Equal(0, await read.ChannelIdentities.CountAsync());
+        Assert.Equal(0, await read.Conversations.CountAsync());
     }
 
     [Fact]

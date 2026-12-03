@@ -106,6 +106,95 @@ public sealed class InboxServiceTests : InboxTestBase
         }
     }
 
+    private async Task EditCustomerAsync(Tenant tenant, Action<Customer> edit)
+    {
+        await using var db = Database.CreateContext(tenant.Id);
+        var customer = await db.Customers.SingleAsync();
+        edit(customer);
+        await db.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task The_customer_name_edited_by_the_owner_wins_over_the_channel_name()
+    {
+        var tenant = await Database.SeedTenantAsync("A");
+        var channel = await SeedChannelAsync(tenant);
+        var conversationId = await ReceiveAsync(tenant, channel, "M1", "Bonjour", Phone1, name: "Awa");
+        await EditCustomerAsync(tenant, c => c.Rename("Awa Koné"));
+
+        var (service, db) = NewService(tenant.Id);
+        await using (db)
+        {
+            Assert.Equal("Awa Koné", (await service.ListConversationsAsync()).Single().ContactName);
+            Assert.Equal("Awa Koné", (await service.GetConversationAsync(conversationId))!.ContactName);
+        }
+    }
+
+    [Fact]
+    public async Task The_name_falls_back_to_the_identity_name_when_the_customer_has_none()
+    {
+        var tenant = await Database.SeedTenantAsync("A");
+        var channel = await SeedChannelAsync(tenant);
+        var conversationId = await ReceiveAsync(tenant, channel, "M1", "Bonjour", Phone1, name: "Awa");
+        await EditCustomerAsync(tenant, c => c.Rename(null));
+
+        var (service, db) = NewService(tenant.Id);
+        await using (db)
+        {
+            Assert.Equal("Awa", (await service.ListConversationsAsync()).Single().ContactName);
+            Assert.Equal("Awa", (await service.GetConversationAsync(conversationId))!.ContactName);
+        }
+    }
+
+    [Fact]
+    public async Task The_detail_phone_comes_from_the_customer()
+    {
+        var tenant = await Database.SeedTenantAsync("A");
+        var channel = await SeedChannelAsync(tenant);
+        var conversationId = await ReceiveAsync(tenant, channel, "M1", "Bonjour", Phone1, name: "Awa");
+        await EditCustomerAsync(tenant, c => c.UpdateContactInfo("+22962999999", null, null));
+
+        var (service, db) = NewService(tenant.Id);
+        await using (db)
+        {
+            Assert.Equal("+22962999999", (await service.GetConversationAsync(conversationId))!.ContactPhone);
+        }
+    }
+
+    [Fact]
+    public async Task The_phone_falls_back_to_the_one_the_identity_provides_when_the_customer_has_none()
+    {
+        var tenant = await Database.SeedTenantAsync("A");
+        var channel = await SeedChannelAsync(tenant);
+        var conversationId = await ReceiveAsync(tenant, channel, "M1", "Bonjour", Phone1, name: null);
+        await EditCustomerAsync(tenant, c => c.UpdateContactInfo(null, null, null));
+
+        var (service, db) = NewService(tenant.Id);
+        await using (db)
+        {
+            var detail = await service.GetConversationAsync(conversationId);
+            Assert.Equal("+22961000000", detail!.ContactPhone);
+            Assert.Equal("+22961000000", detail.ContactName);
+        }
+    }
+
+    [Fact]
+    public async Task A_sender_with_neither_name_nor_phone_is_shown_as_unknown_without_a_phone()
+    {
+        var tenant = await Database.SeedTenantAsync("A");
+        var channel = await SeedChannelAsync(tenant);
+        var conversationId = await ReceiveAsync(tenant, channel, "M1", "Bonjour", sender: "123456789@lid", name: null);
+
+        var (service, db) = NewService(tenant.Id);
+        await using (db)
+        {
+            Assert.Equal("Contact inconnu", (await service.ListConversationsAsync()).Single().ContactName);
+            var detail = await service.GetConversationAsync(conversationId);
+            Assert.Equal("Contact inconnu", detail!.ContactName);
+            Assert.Null(detail.ContactPhone);
+        }
+    }
+
     [Fact]
     public async Task Messages_come_back_in_chronological_order()
     {
