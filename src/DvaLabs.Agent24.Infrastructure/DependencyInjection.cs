@@ -3,6 +3,7 @@ using DvaLabs.Agent24.Infrastructure.Auth;
 using DvaLabs.Agent24.Infrastructure.Catalog;
 using DvaLabs.Agent24.Infrastructure.Channels;
 using DvaLabs.Agent24.Infrastructure.Inbox;
+using DvaLabs.Agent24.Infrastructure.Jobs;
 using DvaLabs.Agent24.Infrastructure.Knowledge;
 using DvaLabs.Agent24.Infrastructure.Mailing;
 using DvaLabs.Agent24.Infrastructure.Options;
@@ -81,6 +82,11 @@ public static class DependencyInjection
         services.AddScoped<IEmailOutbox, EmailOutbox>();
         services.AddHostedService<OutboundEmailWorker>();
         services.AddSingleton<IEmailTemplates, EmailTemplates>();
+
+        // File de tâches durable (ADR-020, LA-4a) : mise en file ; un worker unique. Les gestionnaires métier
+        // s'ajoutent avec AddScoped<IJobHandler, ...> (LA-5 et suivants).
+        services.AddScoped<IJobQueue, JobQueue>();
+        services.AddHostedService<JobWorker>();
 
         // Prochains zips : clients LLM / embeddings.
         return services;

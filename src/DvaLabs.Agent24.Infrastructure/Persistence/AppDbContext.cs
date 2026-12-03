@@ -31,6 +31,8 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRo
     public DbSet<Message> Messages => Set<Message>();
     public DbSet<CatalogItem> CatalogItems => Set<CatalogItem>();
     public DbSet<InboundEvent> InboundEvents => Set<InboundEvent>();
+    /// <summary>File de tâches durable (ADR-020) : non tenant (lue par le worker avant de fixer le tenant), donc sans filtre de requête.</summary>
+    public DbSet<BackgroundJob> BackgroundJobs => Set<BackgroundJob>();
     public DbSet<CompanyProfile> CompanyProfiles => Set<CompanyProfile>();
     public DbSet<OpeningHours> OpeningHours => Set<OpeningHours>();
     public DbSet<FaqEntry> FaqEntries => Set<FaqEntry>();
@@ -122,6 +124,19 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRo
             e.HasIndex(x => new { x.ChannelId, x.ExternalMessageId }).IsUnique();
             // Le worker cherchera les événements non traités.
             e.HasIndex(x => x.ProcessedAt);
+        });
+
+        builder.Entity<BackgroundJob>(e =>
+        {
+            e.Property(x => x.Type).HasMaxLength(BackgroundJob.TypeMaxLength).IsRequired();
+            e.Property(x => x.Payload).IsRequired();
+            e.Property(x => x.SerializationKey).HasMaxLength(BackgroundJob.KeyMaxLength);
+            e.Property(x => x.DedupKey).HasMaxLength(BackgroundJob.KeyMaxLength);
+            e.Property(x => x.LastError).HasMaxLength(BackgroundJob.LastErrorMaxLength);
+            // Le worker cherche les tâches échues par état puis échéance.
+            e.HasIndex(x => new { x.Status, x.RunAt });
+            // Déduplication : une seule tâche par clé. Les NULL ne se comparent pas : les tâches sans clé ne se gênent pas.
+            e.HasIndex(x => x.DedupKey).IsUnique();
         });
 
         builder.Entity<OutboundEmail>(e =>

@@ -35,3 +35,9 @@ public enum CatalogItemKind { Product = 0, Service = 1 }
 
 /// <summary>Usage d'un code à usage unique (<see cref="Entities.AuthCode"/>). Un code n'est valable que pour son usage.</summary>
 public enum AuthCodePurpose { Activation = 1 }
+
+/// <summary>
+/// État d'une tâche de fond (ADR-020). Valeurs persistées : ne jamais les renuméroter.
+/// Failed = échec d'une tentative, nouvel essai programmé (RunAt) ; Abandoned = tentatives épuisées.
+/// </summary>
+public enum BackgroundJobStatus { Pending = 0, Running = 1, Succeeded = 2, Failed = 3, Abandoned = 4 }
