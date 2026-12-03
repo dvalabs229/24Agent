@@ -160,7 +160,8 @@ public static class WuzapiWebhookParser
                 if (media.Prop(source) is not JsonElement value || value.ValueKind == JsonValueKind.Null) continue;
                 writer.WritePropertyName(target);
                 value.WriteTo(writer);
-                any = true;
+                // Le type MIME seul ne permet pas de télécharger : sans autre champ, il n'y a pas de données fournisseur.
+                if (source != "mimetype") any = true;
             }
             writer.WriteEndObject();
         }
